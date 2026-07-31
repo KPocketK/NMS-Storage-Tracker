@@ -10,6 +10,7 @@ import { initAdMob } from "@/src/lib/admob";
 import { initIAP, restorePurchases } from "@/src/lib/iap";
 import { API } from "@/src/theme";
 import { getOrCreateDeviceId } from "@/src/lib/deviceId";
+import UpsellDialog from "@/src/components/UpsellDialog";
 
 
 // Disable logbox errors etc so that users can see the app
@@ -70,6 +71,7 @@ export default function RootLayout() {
     <I18nProvider>
       <EntitlementsProvider>
         <Stack screenOptions={{ headerShown: false }} />
+        <UpsellDialog />
       </EntitlementsProvider>
     </I18nProvider>
   );

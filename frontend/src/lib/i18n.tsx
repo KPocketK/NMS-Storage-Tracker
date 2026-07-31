@@ -113,6 +113,11 @@ const PT: Dict = {
   unlock_success: "Desbloqueado! Sem anúncios.",
   network_error: "Erro de rede",
   code_required: "Introduz o código",
+
+  // Upsell popup
+  upsell_title: "Ajuda-nos a desenvolver esta app",
+  upsell_sub: "Escolhe um plano premium e joga sem anúncios.",
+  upsell_snooze: "Continuar com anúncios · desativa este pop-up durante 10 dias",
 };
 
 const EN: Dict = {
@@ -212,6 +217,10 @@ const EN: Dict = {
   unlock_success: "Unlocked! Ad-free.",
   network_error: "Network error",
   code_required: "Enter the code",
+
+  upsell_title: "Help us develop this app",
+  upsell_sub: "Pick a premium plan and play ad-free.",
+  upsell_snooze: "Continue with ads · hide this popup for 10 days",
 };
 
 const DICTS: Record<Lang, Dict> = { pt: PT, en: EN };
