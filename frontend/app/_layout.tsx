@@ -6,11 +6,14 @@ import { LogBox } from "react-native";
 import { useIconFonts } from "@/src/hooks/use-icon-fonts";
 import { EntitlementsProvider } from "@/src/lib/entitlements";
 import { initAdMob } from "@/src/lib/admob";
+import { initIAP, restorePurchases } from "@/src/lib/iap";
+import { API } from "@/src/theme";
+import { getOrCreateDeviceId } from "@/src/lib/deviceId";
 
 
 // Disable logbox errors etc so that users can see the app
 // and agent works as expected.
-LogBox.ignoreAllLogs(true)
+LogBox.ignoreAllLogs(true);
 
 // Keep the native splash visible from cold start until icon fonts register.
 // Required because @expo/vector-icons' componentDidMount fallback fires
@@ -29,6 +32,33 @@ export default function RootLayout() {
 
   useEffect(() => {
     initAdMob();
+    (async () => {
+      await initIAP();
+      // Silent auto-restore: if the user reinstalled or switched device with
+      // the same Google account, their non-consumed purchases (lifetime /
+      // active subscription) are returned by Google Play — we claim them
+      // server-side transparently.
+      try {
+        const purchases = await restorePurchases();
+        if (!purchases.length) return;
+        const deviceId = await getOrCreateDeviceId();
+        const lifetime = purchases.find((p) => p.sku === "premium_lifetime");
+        const chosen = lifetime || purchases[0];
+        const kind = chosen.sku === "premium_lifetime" ? "lifetime" : "subscription";
+        await fetch(`${API}/entitlements/claim`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            device_id: deviceId,
+            product_id: chosen.sku,
+            kind,
+            purchase_token: chosen.token,
+          }),
+        });
+      } catch {
+        /* silent */
+      }
+    })();
   }, []);
 
   // If the CDN is unreachable we fall through on error rather than wedging

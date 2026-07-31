@@ -1,7 +1,8 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -17,35 +18,32 @@ import { useRouter } from "expo-router";
 import Constants from "expo-constants";
 import { COLORS } from "@/src/theme";
 import { useEntitlements } from "@/src/lib/entitlements";
-import { buyProduct } from "@/src/lib/iap";
+import { buyProduct, restorePurchases } from "@/src/lib/iap";
 
 const PRODUCTS = {
   monthly: { id: "premium_monthly", price: "€0,99 / mês", label: "Mensal" },
   lifetime: { id: "premium_lifetime", price: "€4,99 uma vez", label: "Vitalício" },
 };
 
+const OWNER_TAP_TRIGGER = 7;
+
 export default function PaywallScreen() {
   const router = useRouter();
   const { premium, kind, ownerUnlock, claimPurchase, deviceId } = useEntitlements();
 
+  const [buying, setBuying] = useState<string | null>(null);
+  const [restoring, setRestoring] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // Hidden owner unlock (7-tap gesture on footer)
+  const tapCountRef = useRef(0);
+  const tapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [ownerSheetOpen, setOwnerSheetOpen] = useState(false);
   const [ownerCode, setOwnerCode] = useState("");
   const [ownerBusy, setOwnerBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [buying, setBuying] = useState<string | null>(null);
+  const [ownerMsg, setOwnerMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const isExpoGo = Constants.appOwnership === "expo";
-
-  const doOwnerUnlock = async () => {
-    if (!ownerCode.trim()) {
-      setMsg({ ok: false, text: "Introduz o código" });
-      return;
-    }
-    setOwnerBusy(true);
-    const res = await ownerUnlock(ownerCode.trim());
-    setMsg({ ok: res.ok, text: res.message });
-    setOwnerBusy(false);
-    if (res.ok) setOwnerCode("");
-  };
 
   const doPurchase = async (productKey: "monthly" | "lifetime") => {
     const product = PRODUCTS[productKey];
@@ -67,6 +65,63 @@ export default function PaywallScreen() {
     setBuying(null);
   };
 
+  const doRestore = async () => {
+    setRestoring(true);
+    setMsg(null);
+    try {
+      const purchases = await restorePurchases();
+      if (!purchases.length) {
+        setMsg({ ok: false, text: "Nenhuma compra encontrada nesta conta Google." });
+        return;
+      }
+      // Take the most privileged: lifetime > subscription
+      const lifetime = purchases.find((p) => p.sku === PRODUCTS.lifetime.id);
+      const chosen = lifetime || purchases[0];
+      const kindArg = chosen.sku === PRODUCTS.lifetime.id ? "lifetime" : "subscription";
+      const ok = await claimPurchase(chosen.sku, kindArg, chosen.token);
+      setMsg(
+        ok
+          ? { ok: true, text: "Compra restaurada. Sem anúncios!" }
+          : { ok: false, text: "Compra encontrada, mas falhou o servidor." }
+      );
+    } catch (e: any) {
+      setMsg({ ok: false, text: `Erro: ${String(e?.message || e).slice(0, 80)}` });
+    } finally {
+      setRestoring(false);
+    }
+  };
+
+  const onFooterTap = () => {
+    tapCountRef.current += 1;
+    if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
+    if (tapCountRef.current >= OWNER_TAP_TRIGGER) {
+      tapCountRef.current = 0;
+      setOwnerSheetOpen(true);
+      return;
+    }
+    tapTimerRef.current = setTimeout(() => {
+      tapCountRef.current = 0;
+    }, 1500);
+  };
+
+  const submitOwnerUnlock = async () => {
+    if (!ownerCode.trim()) {
+      setOwnerMsg({ ok: false, text: "Introduz o código" });
+      return;
+    }
+    setOwnerBusy(true);
+    const res = await ownerUnlock(ownerCode.trim());
+    setOwnerMsg({ ok: res.ok, text: res.message });
+    setOwnerBusy(false);
+    if (res.ok) {
+      setOwnerCode("");
+      setTimeout(() => {
+        setOwnerSheetOpen(false);
+        setOwnerMsg(null);
+      }, 1200);
+    }
+  };
+
   return (
     <View style={styles.root}>
       <StatusBar style="light" />
@@ -83,7 +138,6 @@ export default function PaywallScreen() {
 
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
           <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-            {/* Hero */}
             <View style={styles.hero}>
               <Ionicons name="planet-outline" size={40} color={COLORS.cyan} />
               <Text style={styles.heroTitle}>Zero anúncios. Zero distrações.</Text>
@@ -101,7 +155,6 @@ export default function PaywallScreen() {
               </View>
             ) : (
               <>
-                {/* Products */}
                 <ProductCard
                   testID="buy-monthly"
                   label={PRODUCTS.monthly.label}
@@ -120,51 +173,39 @@ export default function PaywallScreen() {
                   onPress={() => doPurchase("lifetime")}
                 />
 
+                <Pressable
+                  testID="restore-btn"
+                  onPress={doRestore}
+                  disabled={restoring}
+                  style={[styles.restoreBtn, restoring && { opacity: 0.6 }]}
+                >
+                  {restoring ? (
+                    <ActivityIndicator color={COLORS.cyan} />
+                  ) : (
+                    <>
+                      <Ionicons name="refresh" size={14} color={COLORS.cyan} />
+                      <Text style={styles.restoreText}>RESTAURAR COMPRAS</Text>
+                    </>
+                  )}
+                </Pressable>
+
+                <Text style={styles.legalText}>
+                  Compras processadas pelo Google Play e associadas à tua conta
+                  Google. Podes cancelar a subscrição mensal a qualquer altura
+                  em Play Store → Subscrições. A compra vitalícia fica associada
+                  à tua conta para sempre — usa "Restaurar compras" se mudares
+                  de dispositivo.
+                </Text>
+
                 {isExpoGo && (
                   <View style={styles.noteBox}>
                     <Ionicons name="information-circle-outline" size={16} color={COLORS.brand} />
                     <Text style={styles.noteText}>
-                      No preview do Expo Go só se veem placeholders. As compras funcionam depois do build Android via Play Store.
+                      Preview: as compras funcionam depois do build Android via Play Store.
                     </Text>
                   </View>
                 )}
               </>
-            )}
-
-            {/* Owner code */}
-            {!premium && (
-              <View style={styles.section} testID="section-owner">
-                <View style={styles.sectionHead}>
-                  <Ionicons name="key-outline" size={18} color={COLORS.brand} />
-                  <Text style={styles.sectionTitle}>Código do dono</Text>
-                </View>
-                <Text style={styles.sectionSub}>
-                  Se és o dono da app, introduz o teu código secreto para desbloqueares premium neste dispositivo.
-                </Text>
-                <TextInput
-                  testID="owner-code-input"
-                  value={ownerCode}
-                  onChangeText={setOwnerCode}
-                  placeholder="Código de desbloqueio"
-                  placeholderTextColor={COLORS.onSurface2}
-                  style={styles.input}
-                  autoCapitalize="characters"
-                  autoCorrect={false}
-                  secureTextEntry
-                />
-                <Pressable
-                  testID="owner-unlock-btn"
-                  onPress={doOwnerUnlock}
-                  disabled={ownerBusy}
-                  style={[styles.btnPrimary, ownerBusy && { opacity: 0.6 }]}
-                >
-                  {ownerBusy ? (
-                    <ActivityIndicator color="#000" />
-                  ) : (
-                    <Text style={styles.btnPrimaryText}>DESBLOQUEAR</Text>
-                  )}
-                </Pressable>
-              </View>
             )}
 
             {msg && (
@@ -176,12 +217,74 @@ export default function PaywallScreen() {
               </Text>
             )}
 
-            <Text style={styles.footer}>
-              Device ID: {deviceId ? deviceId.slice(0, 22) + "…" : "—"}
-            </Text>
+            {/* Hidden 7-tap gesture area (no visible label about owner) */}
+            <Pressable testID="secret-tap" onPress={onFooterTap} hitSlop={12}>
+              <Text style={styles.footer}>
+                v1 · {deviceId ? deviceId.slice(0, 22) + "…" : "—"}
+              </Text>
+            </Pressable>
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
+
+      {/* Hidden owner unlock sheet (only reachable via 7-tap) */}
+      <Modal
+        transparent
+        visible={ownerSheetOpen}
+        animationType="slide"
+        onRequestClose={() => setOwnerSheetOpen(false)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={styles.modalRoot}
+        >
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setOwnerSheetOpen(false)} />
+          <View style={styles.sheet} testID="owner-sheet">
+            <View style={styles.sheetHandle} />
+            <View style={styles.sheetHead}>
+              <Ionicons name="key-outline" size={18} color={COLORS.brand} />
+              <Text style={styles.sheetTitle}>Modo owner</Text>
+            </View>
+            <Text style={styles.sheetSub}>Introduz o código secreto para desbloquear premium neste dispositivo.</Text>
+            <TextInput
+              testID="owner-code-input"
+              value={ownerCode}
+              onChangeText={setOwnerCode}
+              placeholder="Código"
+              placeholderTextColor={COLORS.onSurface2}
+              style={styles.input}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              secureTextEntry
+              autoFocus
+              onSubmitEditing={submitOwnerUnlock}
+              returnKeyType="done"
+            />
+            {ownerMsg && (
+              <Text style={[styles.msg, ownerMsg.ok ? styles.msgOk : styles.msgErr]}>
+                {ownerMsg.text}
+              </Text>
+            )}
+            <View style={styles.sheetRow}>
+              <Pressable
+                testID="owner-cancel"
+                onPress={() => { setOwnerSheetOpen(false); setOwnerMsg(null); setOwnerCode(""); }}
+                style={[styles.sheetBtn, styles.sheetBtnGhost]}
+              >
+                <Text style={styles.sheetBtnGhostText}>CANCELAR</Text>
+              </Pressable>
+              <Pressable
+                testID="owner-unlock-btn"
+                onPress={submitOwnerUnlock}
+                disabled={ownerBusy}
+                style={[styles.sheetBtn, styles.sheetBtnPrimary, ownerBusy && { opacity: 0.6 }]}
+              >
+                {ownerBusy ? <ActivityIndicator color="#000" /> : <Text style={styles.sheetBtnPrimaryText}>DESBLOQUEAR</Text>}
+              </Pressable>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 }
@@ -283,6 +386,17 @@ const styles = StyleSheet.create({
   bestPillText: { color: COLORS.brand, fontSize: 9, fontWeight: "800", letterSpacing: 1 },
   productPriceCol: { alignItems: "flex-end", gap: 4 },
   productPrice: { color: COLORS.onSurface, fontSize: 14, fontWeight: "800", letterSpacing: 0.3 },
+  restoreBtn: {
+    height: 44,
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
+    borderWidth: 1, borderColor: COLORS.border, borderRadius: 10,
+    backgroundColor: "transparent",
+  },
+  restoreText: { color: COLORS.cyan, fontSize: 11, fontWeight: "800", letterSpacing: 2 },
+  legalText: {
+    color: COLORS.onSurface2, fontSize: 11, lineHeight: 16,
+    textAlign: "center", paddingHorizontal: 8,
+  },
   noteBox: {
     flexDirection: "row", gap: 8, alignItems: "flex-start",
     padding: 12,
@@ -290,26 +404,32 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: "rgba(255,140,0,0.3)", borderRadius: 10,
   },
   noteText: { color: COLORS.onSurface2, fontSize: 12, lineHeight: 18, flex: 1 },
-  section: {
+  msg: { fontSize: 13, textAlign: "center", marginTop: 4 },
+  msgOk: { color: COLORS.cyan },
+  msgErr: { color: COLORS.error },
+  footer: { color: COLORS.onSurface2, fontSize: 10, textAlign: "center", opacity: 0.4, marginTop: 20, paddingVertical: 12 },
+
+  // Sheet
+  modalRoot: { flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "flex-end" },
+  sheet: {
     backgroundColor: COLORS.surface2,
-    borderWidth: 1, borderColor: COLORS.border, borderRadius: 12,
-    padding: 16, gap: 10,
+    borderTopLeftRadius: 20, borderTopRightRadius: 20,
+    padding: 20, paddingBottom: 32,
+    borderTopWidth: 1, borderColor: COLORS.border,
   },
-  sectionHead: { flexDirection: "row", alignItems: "center", gap: 8 },
-  sectionTitle: { color: COLORS.onSurface, fontSize: 15, fontWeight: "800", letterSpacing: 0.3 },
-  sectionSub: { color: COLORS.onSurface2, fontSize: 12, lineHeight: 18 },
+  sheetHandle: { alignSelf: "center", width: 44, height: 4, borderRadius: 999, backgroundColor: COLORS.surface3, marginBottom: 16 },
+  sheetHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  sheetTitle: { color: COLORS.onSurface, fontSize: 18, fontWeight: "800", letterSpacing: 0.3 },
+  sheetSub: { color: COLORS.onSurface2, fontSize: 12, marginTop: 6, marginBottom: 16 },
   input: {
     backgroundColor: COLORS.surface3, borderWidth: 1, borderColor: COLORS.border,
     borderRadius: 10, paddingHorizontal: 14, height: 48,
     color: COLORS.onSurface, fontSize: 15, letterSpacing: 2,
   },
-  btnPrimary: {
-    backgroundColor: COLORS.brand, height: 46, borderRadius: 10,
-    alignItems: "center", justifyContent: "center", marginTop: 4,
-  },
-  btnPrimaryText: { color: "#000", fontSize: 12, fontWeight: "800", letterSpacing: 2 },
-  msg: { fontSize: 13, textAlign: "center", marginTop: 4 },
-  msgOk: { color: COLORS.cyan },
-  msgErr: { color: COLORS.error },
-  footer: { color: COLORS.onSurface2, fontSize: 10, textAlign: "center", opacity: 0.5, marginTop: 12 },
+  sheetRow: { flexDirection: "row", gap: 10, marginTop: 20 },
+  sheetBtn: { flex: 1, height: 48, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  sheetBtnGhost: { borderWidth: 1, borderColor: COLORS.border, backgroundColor: "transparent" },
+  sheetBtnGhostText: { color: COLORS.onSurface2, fontSize: 12, fontWeight: "800", letterSpacing: 2 },
+  sheetBtnPrimary: { backgroundColor: COLORS.brand },
+  sheetBtnPrimaryText: { color: "#000", fontSize: 12, fontWeight: "800", letterSpacing: 2 },
 });

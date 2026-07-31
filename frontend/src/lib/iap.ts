@@ -5,20 +5,27 @@
 import Constants from "expo-constants";
 
 export type PurchaseResult = { ok: boolean; message: string; token?: string };
+export type RestoredPurchase = { sku: string; token: string };
 
 let initialized = false;
 
-export async function initIAP(): Promise<void> {
-  if (Constants.appOwnership === "expo") return; // Expo Go: skip
-  if (initialized) return;
+async function ensureInit(): Promise<any | null> {
+  if (Constants.appOwnership === "expo") return null;
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const iap = require("react-native-iap");
-    await iap.initConnection();
-    initialized = true;
-  } catch (e) {
-    // silent — buyProduct will report a clean message
+    if (!initialized) {
+      await iap.initConnection();
+      initialized = true;
+    }
+    return iap;
+  } catch {
+    return null;
   }
+}
+
+export async function initIAP(): Promise<void> {
+  await ensureInit();
 }
 
 export async function buyProduct(sku: string): Promise<PurchaseResult> {
@@ -29,13 +36,9 @@ export async function buyProduct(sku: string): Promise<PurchaseResult> {
         "Compras dentro da app só funcionam num build real via Play Store (não no preview Expo Go).",
     };
   }
+  const iap = await ensureInit();
+  if (!iap) return { ok: false, message: "IAP não disponível" };
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const iap = require("react-native-iap");
-    if (!initialized) {
-      await iap.initConnection();
-      initialized = true;
-    }
     const purchase: any = await iap.requestPurchase({ sku });
     await iap.finishTransaction({ purchase, isConsumable: false });
     return {
@@ -49,5 +52,19 @@ export async function buyProduct(sku: string): Promise<PurchaseResult> {
       return { ok: false, message: "Compra cancelada." };
     }
     return { ok: false, message: `Erro na compra: ${err.slice(0, 100)}` };
+  }
+}
+
+export async function restorePurchases(): Promise<RestoredPurchase[]> {
+  const iap = await ensureInit();
+  if (!iap) return [];
+  try {
+    const purchases: any[] = await iap.getAvailablePurchases();
+    return (purchases || []).map((p) => ({
+      sku: p.productId || p.sku,
+      token: p.purchaseToken || p.transactionReceipt || "",
+    }));
+  } catch {
+    return [];
   }
 }
