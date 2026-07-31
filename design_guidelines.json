@@ -1,0 +1,137 @@
+{
+  "app_name": "NMS Storage Tracker",
+  "personality": "7 Dark-First Utility DARK",
+  "personality_one_liner": "A fast, tactical, sci-fi HUD-inspired utility focusing on instant search and high-contrast telemetry.",
+  "color": {
+    "surface": "#0D1017",
+    "onSurface": "#FFFFFF",
+    "surfaceSecondary": "#1A1D24",
+    "onSurfaceSecondary": "#A3A8B8",
+    "surfaceTertiary": "#252932",
+    "onSurfaceTertiary": "#E2E8F0",
+    "surfaceInverse": "#FFFFFF",
+    "onSurfaceInverse": "#000000",
+    "brand": "#FF8C00",
+    "brandPrimary": "#FF8C00",
+    "onBrandPrimary": "#000000",
+    "brandSecondary": "#00F3E7",
+    "onBrandSecondary": "#000000",
+    "brandTertiary": "#2E2114",
+    "onBrandTertiary": "#FF8C00",
+    "success": "#00F3E7",
+    "onSuccess": "#000000",
+    "warning": "#FFB000",
+    "onWarning": "#000000",
+    "error": "#FF4D4D",
+    "onError": "#FFFFFF",
+    "info": "#00F3E7",
+    "onInfo": "#000000",
+    "border": "#2A2E39",
+    "borderStrong": "#FF8C00",
+    "divider": "#1F232D"
+  },
+  "typography": {
+    "displayFontFamily": "Rajdhani",
+    "textFontFamily": "IBM Plex Sans",
+    "scale": {
+      "sm": 12,
+      "base": 14,
+      "lg": 16,
+      "xl": 20,
+      "2xl": 24
+    }
+  },
+  "spacing": {
+    "rule": "Use sharp, compact rhythms suitable for game-like HUDs. Keep elements close but visually separated by hairlines or tonal shifts.",
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "2xl": 32,
+    "3xl": 48
+  },
+  "radius_tokens": {
+    "sm": 4,
+    "md": 8,
+    "lg": 12,
+    "pill": 999
+  },
+  "shadow_tier": "0",
+  "navigation": "stack_only",
+  "icon_set": "Phosphor",
+  "glassmorphism": {
+    "enabled": "true",
+    "do's": [
+      "Use heavy glass with >=75% tint opacity (surfaceSecondary) for the sticky search header and bottom sheet handles to mimic sci-fi visor HUDs."
+    ],
+    "dont's": [
+      "Do not use glass on standard container cards or list rows; rely on solid surfaceSecondary and thin borders."
+    ]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "expo-glass-effect",
+      "android": "expo-blur",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "screens": [
+    {
+      "name": "Home",
+      "purpose": "Instant item lookup and overview of all 10 containers.",
+      "states": {
+        "loading": "Centered scanning/radar-like spinner",
+        "empty": "Empty search results show an 'Item não encontrado' warning, but the container list is static and always shows 0-9.",
+        "error": "Error loading container data, with a retry button."
+      },
+      "layout": "The header features a heavy-tint glass Search Bar (pinned to top). Below it, either render the Search Results List (if input has text) or a 2-column grid of Container Cards. Container cards should have the container number in brandSecondary (Cyan) as a large monolithic display font, and the container name below it. A deep space nebula image should subtly sit behind the top screen area, fading out via a vertical gradient."
+    },
+    {
+      "name": "ContainerDetail",
+      "purpose": "Show items inside a specific container and allow item management.",
+      "states": {
+        "loading": "Skeleton list rows",
+        "empty": "A 'Contentor vazio' message with an 'Adicionar Item' CTA filling the screen.",
+        "error": "Failed to read container data."
+      },
+      "layout": "Header shows 'Contentor X' and its Name. A solid list of items fills the screen. List rows have item name in English. Include swipe-to-delete on rows. A FAB for 'Adicionar Item' floats at bottom right with brandPrimary background."
+    },
+    {
+      "name": "EditItemModal",
+      "purpose": "Add or edit an item inside a container.",
+      "states": {
+        "loading": "Saving state on the submit button.",
+        "empty": "N/A",
+        "error": "Validation error if item name is empty."
+      },
+      "layout": "A bottom sheet popping up over the list. Contains a single text input (Item Name) and a sticky submit button at the bottom."
+    }
+  ],
+  "images": {
+    "hero_nebula_1": {
+      "url": "https://images.unsplash.com/photo-1707588884167-c482104c6e4b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1Nzd8MHwxfHNlYXJjaHw0fHxkZWVwJTIwc3BhY2UlMjBuZWJ1bGF8ZW58MHx8fHwxNzg1NDkzMTA2fDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Deep space colorful nebula"
+    },
+    "hero_nebula_2": {
+      "url": "https://images.unsplash.com/photo-1710678245464-42928acdcc9b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1Nzd8MHwxfHNlYXJjaHwzfHxkZWVwJTIwc3BhY2UlMjBuZWJ1bGF8ZW58MHx8fHwxNzg1NDkzMTA2fDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Deep space star cluster"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Strictly follow the Dark-First Utility guidelines. The app should feel like a sci-fi game HUD.",
+    "Use 'Rajdhani' for all display titles, numbers, and container IDs. Use 'IBM Plex Sans' for readable body text and item lists.",
+    "All interface text should be in Portuguese (e.g., 'Pesquisar item...', 'Contentor 0', 'Adicionar Item'), but leave actual item names in English as requested.",
+    "The Search input should be the focal point of the Home screen. Ensure it is sticky at the top, wrapped in a frosted glass container with a >=75% opacity dark tint to prevent background image bleed.",
+    "Use hairline borders (`border`, #2A2E39, 1pt) extensively to create sections and dividers without relying on shadows.",
+    "Container number badges should use brandSecondary (#00F3E7) to mimic a futuristic holographic accent.",
+    "For the hero background, place 'hero_nebula_1' behind the top of the Home screen, but ensure an aggressive vertical gradient scrim fades it to 'surface' before the list items begin.",
+    "Do NOT use pure black backgrounds. Stick to 'surface' (#0D1017).",
+    "Add haptics on item addition, swipe-to-delete completion, and opening the container details."
+  ]
+}
