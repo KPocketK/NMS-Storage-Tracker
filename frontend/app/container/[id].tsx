@@ -174,7 +174,7 @@ export default function ContainerDetailScreen() {
   const copyShare = async () => {
     if (!sharePayload) return;
     const ok = await copyToClipboard(sharePayload);
-    setCopyMsg(ok ? "COPIADO ✓" : "FALHA AO COPIAR");
+    setCopyMsg(ok ? t("copied_ok") : t("copy_failed"));
     if (ok && Platform.OS !== "web") {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     }
@@ -432,7 +432,7 @@ export default function ContainerDetailScreen() {
                     testID="copy-msg"
                     style={[
                       styles.copyMsg,
-                      copyMsg.includes("✓") ? styles.copyMsgOk : styles.copyMsgErr,
+                      copyMsg === t("copied_ok") ? styles.copyMsgOk : styles.copyMsgErr,
                     ]}
                   >
                     {copyMsg}

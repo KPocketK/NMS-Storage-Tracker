@@ -61,6 +61,8 @@ const PT: Dict = {
   share_hint: "Outro jogador pode ler este QR ou colar o código na sua app.",
   copy_code: "COPIAR CÓDIGO",
   regenerate: "GERAR NOVO",
+  copied_ok: "COPIADO ✓",
+  copy_failed: "FALHA AO COPIAR",
   close: "FECHAR",
   share_fail: "Falha ao gerar link.",
 
@@ -161,6 +163,8 @@ const EN: Dict = {
   share_hint: "Another player can scan the QR or paste the code in their app.",
   copy_code: "COPY CODE",
   regenerate: "REGENERATE",
+  copied_ok: "COPIED ✓",
+  copy_failed: "COPY FAILED",
   close: "CLOSE",
   share_fail: "Failed to generate link.",
 
