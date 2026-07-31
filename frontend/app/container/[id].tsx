@@ -17,11 +17,12 @@ import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import * as Clipboard from "expo-clipboard";
 import QRCode from "react-native-qrcode-svg";
 import { API, COLORS, Container, Item } from "@/src/theme";
 import AdBanner from "@/src/components/AdBanner";
 import { useT } from "@/src/lib/i18n";
+import { encodeShare } from "@/src/lib/share";
+import { copyToClipboard } from "@/src/lib/clipboard";
 
 const ALL = "__all__";
 
@@ -47,7 +48,7 @@ export default function ContainerDetailScreen() {
 
   const [shareOpen, setShareOpen] = useState(false);
   const [sharePayload, setSharePayload] = useState<string>("");
-  const [shareLoading, setShareLoading] = useState(false);
+  const [copyMsg, setCopyMsg] = useState<string>("");
 
   const load = useCallback(async () => {
     try {
@@ -152,26 +153,32 @@ export default function ContainerDetailScreen() {
     }
   };
 
-  const openShare = async () => {
+  const generateShare = useCallback(() => {
+    if (!container) return;
+    // Fully offline — no server round-trip. Timestamp guarantees a fresh
+    // code each generation even when the container content is identical.
+    const token = encodeShare({
+      number: container.number,
+      name: container.name,
+      items: container.items.map((i) => ({ name: i.name, tags: i.tags })),
+    });
+    setSharePayload(token);
+    setCopyMsg("");
+  }, [container]);
+
+  const openShare = () => {
+    generateShare();
     setShareOpen(true);
-    setShareLoading(true);
-    try {
-      const res = await fetch(`${API}/share/${number}`);
-      const data = await res.json();
-      setSharePayload(`nms1:${data.data}`);
-    } catch (e) {
-      setSharePayload("");
-    } finally {
-      setShareLoading(false);
-    }
   };
 
   const copyShare = async () => {
     if (!sharePayload) return;
-    try {
-      await Clipboard.setStringAsync(sharePayload);
-      if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    } catch {}
+    const ok = await copyToClipboard(sharePayload);
+    setCopyMsg(ok ? "COPIADO ✓" : "FALHA AO COPIAR");
+    if (ok && Platform.OS !== "web") {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    }
+    setTimeout(() => setCopyMsg(""), 2500);
   };
 
   return (
@@ -386,37 +393,51 @@ export default function ContainerDetailScreen() {
         </KeyboardAvoidingView>
       </Modal>
 
-      {/* Share modal */}
+      {/* Share modal (offline) */}
       <Modal transparent visible={shareOpen} animationType="slide" onRequestClose={() => setShareOpen(false)}>
         <View style={styles.modalRoot}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setShareOpen(false)} />
           <View style={styles.sheet} testID="share-sheet">
             <View style={styles.sheetHandle} />
-            <Text style={styles.sheetTitle}>Partilhar Contentor</Text>
-            <Text style={styles.sheetSub}>Contentor {String(number).padStart(2, "0")} · {container?.name}</Text>
-            {shareLoading ? (
-              <View style={{ padding: 40, alignItems: "center" }}>
-                <ActivityIndicator color={COLORS.cyan} />
-              </View>
-            ) : sharePayload ? (
+            <Text style={styles.sheetTitle}>{t("share_container")}</Text>
+            <Text style={styles.sheetSub}>{t("container")} {String(number).padStart(2, "0")} · {container?.name}</Text>
+            {sharePayload ? (
               <>
                 <View style={styles.qrBox}>
-                  <QRCode
-                    value={sharePayload}
-                    size={200}
-                    color="#000"
-                    backgroundColor="#fff"
-                  />
+                  <QRCode value={sharePayload} size={200} color="#000" backgroundColor="#fff" />
                 </View>
-                <Text style={styles.shareHint}>
-                  {t("share_hint")}
-                </Text>
+                <Text style={styles.shareHint}>{t("share_hint")}</Text>
                 <View style={styles.codeBox} testID="share-code">
-                  <Text style={styles.codeText} numberOfLines={2}>{sharePayload}</Text>
+                  <Text style={styles.codeText} numberOfLines={2} selectable>{sharePayload}</Text>
                 </View>
-                <Pressable testID="share-copy" onPress={copyShare} style={[styles.sheetBtn, styles.sheetBtnPrimary, { marginTop: 12 }]}>
-                  <Text style={styles.sheetBtnPrimaryText}>{t("copy_code")}</Text>
-                </Pressable>
+                <View style={styles.shareBtnRow}>
+                  <Pressable
+                    testID="share-regenerate"
+                    onPress={generateShare}
+                    style={[styles.sheetBtn, styles.sheetBtnGhost, { flex: 1 }]}
+                  >
+                    <Ionicons name="refresh" size={14} color={COLORS.onSurface2} />
+                    <Text style={[styles.sheetBtnGhostText, { marginLeft: 6 }]}>{t("regenerate")}</Text>
+                  </Pressable>
+                  <Pressable
+                    testID="share-copy"
+                    onPress={copyShare}
+                    style={[styles.sheetBtn, styles.sheetBtnPrimary, { flex: 1.4 }]}
+                  >
+                    <Text style={styles.sheetBtnPrimaryText}>{t("copy_code")}</Text>
+                  </Pressable>
+                </View>
+                {copyMsg ? (
+                  <Text
+                    testID="copy-msg"
+                    style={[
+                      styles.copyMsg,
+                      copyMsg.includes("✓") ? styles.copyMsgOk : styles.copyMsgErr,
+                    ]}
+                  >
+                    {copyMsg}
+                  </Text>
+                ) : null}
               </>
             ) : (
               <Text style={styles.errText}>{t("share_fail")}</Text>
@@ -555,4 +576,14 @@ const styles = StyleSheet.create({
     padding: 10,
   },
   codeText: { color: COLORS.cyan, fontSize: 11, fontFamily: Platform.select({ ios: "Menlo", android: "monospace" }) },
+  shareBtnRow: { flexDirection: "row", gap: 10, marginTop: 12 },
+  copyMsg: {
+    marginTop: 10,
+    fontSize: 12,
+    fontWeight: "800",
+    letterSpacing: 2,
+    textAlign: "center",
+  },
+  copyMsgOk: { color: COLORS.cyan },
+  copyMsgErr: { color: COLORS.error },
 });
