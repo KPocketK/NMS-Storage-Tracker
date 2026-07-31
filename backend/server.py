@@ -20,7 +20,7 @@ client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
 OWNER_UNLOCK_CODE = os.environ.get("OWNER_UNLOCK_CODE", "NMS-STARBORN-2026")
-SEED_VERSION = 3
+SEED_VERSION = 4
 
 app = FastAPI()
 api_router = APIRouter(prefix="/api")
@@ -101,87 +101,86 @@ class PurchaseClaimPayload(BaseModel):
     purchase_token: Optional[str] = None
 
 
-# ---------- Seed Data (V3) ----------
+# ---------- Seed Data (V4 — organized taxonomy) ----------
 SEED_CONTAINERS = [
     (0, "Basic Construction & Terrestrial", [
-        "Basalt", "Activated Emeril", "Activated Indium", "Cadmium", "Copper",
-        "Deuterium", "Dioxite", "Emeril", "Frigate Fuel (50/100/200 Tonnes)",
-        "Gold", "Gold Nugget", "Indium", "Ionised Cobalt", "Vy'keen Effigy",
-        "Metal Geode", "Paraffinium", "Phosphorus", "Salt", "Solanium",
+        "Ammonia", "Basalt", "Carbon", "Chromatic Metal", "Cobalt",
+        "Condensed Carbon", "Cytophosphate", "Di-hydrogen", "Faecium",
+        "Ferrite Dust", "Magnetised Ferrite", "Marrow Bulb", "Oxygen",
+        "Polished Stone", "Pure Ferrite", "Rusted Metal", "Silicate Powder",
+        "Sodium", "Sodium Nitrate",
     ]),
-    (1, "Tech & Basic Crafting", [
-        "Antimatter", "Feline Viscus", "Frost Crystal", "Fungal Mould",
-        "Gamma Root", "Grahberry", "Heptaloid Wheat", "Hexaberry",
-        "Impulse Beans", "Kelp Sac",
-        "Meat Flakes / Meaty Chunk (e outras carnes)", "Mordite",
-        "NipNip Buds", "Nitrogen", "Pulpy Roots", "Radon", "Void Egg",
-        "Vy'keen Dagger", "Planetary Chart", "Magno-Gold",
-        "Tritium Hypercluster", "Sweet Root",
+    (1, "Tech, Repair & Basic Crafting", [
+        "Amino Chamber", "Antimatter", "Antimatter Housing", "Carbon Nanotubes",
+        "Creature Pellets", "Di-hydrogen Jelly", "Hermetic Seal", "Ion Battery",
+        "Life Support Gel", "Magnetic Resonator", "Metal Plating",
+        "Microprocessor", "Projectile Ammunition", "Quantum Computer",
+        "Repair Kit", "Solar Mirror", "Starship Launch Fuel",
+        "Starship Shield Battery", "Unstable Plasma", "Warp Cell",
+        "Warp Hypercore", "Wiring Loom",
     ]),
-    (2, "Fuels & Stellar Metals", [
-        "Activated Copper", "AtlasPass v2", "AtlasPass v3", "Dream Aerial",
-        "Factory Override Unit", "Fascinating Specimen", "Gek Nip",
-        "Gek Relic", "Hex Core", "Hexite", "Korvax Casing",
-        "Korvax Convergence Cube", "Portal Key", "Somnal Dust",
-        "Station Override", "Terrifying Sample", "Living Slime",
-        "Navigation Data", "Lubricant", "Wiring Loom", "Sulphurine",
-        "Residual Goop", "Runed Core", "Salvaged Data",
+    (2, "Fuels, Stellar Metals & Planetary Elements", [
+        "Activated Cadmium", "Activated Copper", "Activated Emeril",
+        "Activated Indium", "Cadmium", "Copper", "Deuterium", "Dioxite",
+        "Emeril", "Frigate Fuel (50/100/200 Tonnes)", "Gold", "Gold Nugget",
+        "Indium", "Ionised Cobalt", "Metal Geode", "Paraffinium",
+        "Phosphorus", "Platinum", "Pyrite", "Silver", "Silver Nugget",
+        "Tritium", "Tritium Hypercluster", "Uranium",
     ]),
     (3, "Botany, Gases & Cooking", [
-        "Chlorine", "Anomaly Detector", "Atlantideum", "Carrier AI Fragment",
-        "Crystal Sulphide", "Crystallised Heart", "Derelict Freighter Scrap",
-        "Echo Locator", "Echo Seed", "Gravitino Ball", "Hadal Core",
-        "Hyaline Brain", "Hypnotic Eye", "Inverted Mirror", "Larval Core",
-        "Living Pearl", "Liquid Explosive", "Living Glass", "Warp Hypercore",
-        "Tritium", "Radiant Shard", "Portable Reactor", "Semiconductor",
-        "Thermic Condensate",
+        "Cactus Flesh", "Chlorine", "Feline Viscus", "Frost Crystal",
+        "Fungal Mould", "Gamma Root", "Grahberry", "Heptaloid Wheat",
+        "Hexaberry", "Impulse Beans", "Kelp Sac",
+        "Meat Flakes / Meaty Chunk (e outras carnes)", "Mordite",
+        "NipNip Buds", "Nitrogen", "Pulpy Roots", "Radon", "Salt", "Solanium",
+        "Solar Vine", "Star Bulb", "Sticky Honey", "Sulphurine", "Sweet Root",
     ]),
     (4, "Lore, Relics & Anomalies", [
-        "AtlasPass v1", "Circuit Board", "Cryo-Pump", "Cryogenic Chamber",
+        "Ancestral Memories", "AtlasPass v1", "AtlasPass v2", "AtlasPass v3",
+        "Dream Aerial", "Factory Override Unit", "Fascinating Specimen",
+        "Gek Nip", "Gek Relic", "Hex Core", "Hexite", "Korvax Casing",
+        "Korvax Convergence Cube", "Portal Key", "Somnal Dust",
+        "Station Override", "Terrifying Sample", "Void Egg", "Vy'keen Dagger",
+        "Vy'keen Effigy",
+    ]),
+    (5, "Salvage, Sentinel Parts & Valuables", [
+        "Albumen Pearl", "Ancient Bones", "Anomaly Detector", "Atlantideum",
+        "Carrier AI Fragment", "Crystal Sulphide", "Crystallised Heart",
+        "Derelict Freighter Scrap", "Echo Locator", "Echo Seed",
+        "Gravitino Ball", "Hadal Core", "Hyaline Brain", "Hypnotic Eye",
+        "Inverted Mirror", "Larval Core", "Living Pearl", "Living Slime",
+        "Navigation Data", "Planetary Chart", "Pugneum", "Quad Servo",
+        "Radiant Shard", "Residual Goop", "Runaway Mould", "Runed Core",
+        "Sac Venom", "Salvaged Data", "Salvaged Fleet Unit",
+        "Salvaged Frigate Module", "Salvaged Glass", "Salvaged Scrap",
+        "Storm Crystal", "Suspicious Packet (Goods/Tech/Arms)",
+        "Tainted Metal", "Viscous Fluids", "Void Mote", "Vortex Cube",
+        "Walker Brain",
+    ]),
+    (6, "Advanced Industry (Alloys & High-Tier Crafting)", [
+        "Acid", "Aronium", "Circuit Board", "Cryo-Pump", "Cryogenic Chamber",
         "Dirty Bronze", "Enriched Carbon", "Fusion Accelerant",
         "Fusion Ignitor", "Geodesite", "Glass", "Grantine", "Heat Capacitor",
-        "Herox", "Hot Ice", "Iridesite", "Lemmium", "Polished Stone",
-        "Warp Cell", "Silver Nugget", "Sticky Honey",
+        "Herox", "Hot Ice", "Iridesite", "Lemmium", "Liquid Explosive",
+        "Living Glass", "Lubricant", "Magno-Gold", "Nitrogen Salt",
+        "Organic Catalyst", "Poly Fibre", "Portable Reactor",
+        "Quantum Processor", "Semiconductor", "Stasis Device",
+        "Thermic Condensate",
     ]),
-    (5, "Salvage & Valuables", [
-        "Ancient Bones", "Exocraft Upgrade Module",
+    (7, "Upgrades & Expansions", [
+        "Autophage Customization Parts", "Cargo Bulkhead (Expansão de Cargueiro)",
+        "Exocraft Upgrade Module",
         "Exosuit Expansion Unit (Expansão de Inventário)",
         "Exosuit Upgrade Module", "Fleet Command Module",
-        "Forbidden Exosuit/Multi-Tool Module", "Freighter Upgrade Module",
+        "Forbidden Exosuit / Multi-Tool Module", "Freighter Upgrade Module",
         "Memory Fragment", "Multi-Tool Expansion Slot",
         "Multi-Tool Upgrade Module", "Psionic Egg", "Spawning Sac",
         "Starship Upgrade Module",
         "Storage Augmentation (Expansão de Nave)",
         "Suspicious Module (Classe X)",
     ]),
-    (6, "Ammunition, Scrap & Combat", [
-        "Sodium Nitrate", "Unstable Plasma", "Silver", "Star Bulb",
-        "Quad Servo", "Poly Fibre", "Runaway Mould", "Sac Venom",
-        "Salvaged Fleet Unit", "Salvaged Glass", "Storm Crystal",
-        "Tainted Metal", "Void Mote", "Walker Brain",
-    ]),
-    (7, "Advanced Industry (Alloys)", [
-        "Aronium", "Chromatic Metal", "Cobalt", "Condensed Carbon",
-        "Cytophosphate", "Di-hydrogen", "Faecium", "Ferrite Dust",
-        "Magnetised Ferrite", "Marrow Bulb", "Oxygen", "Pure Ferrite",
-        "Rusted Metal", "Silicate Powder", "Sodium",
-        "Starship Shield Battery", "Pyrite", "Solar Vine", "Pugneum",
-        "Nitrogen Salt", "Uranium", "Quantum Processor", "Stasis Device",
-        "Salvaged Frigate Module", "Salvaged Scrap",
-        "Suspicious Packet (Goods/Tech/Arms)", "Viscous Fluids",
-        "Vortex Cube",
-    ]),
-    (8, "Upgrades & Expansions", [
-        "Cargo Bulkhead (Expansão de Cargueiro)", "Carbon Nanotubes",
-        "Creature Pellets", "Di-hydrogen Jelly", "Hermetic Seal",
-        "Ion Battery", "Life Support Gel", "Magnetic Resonator",
-        "Metal Plating", "Microprocessor", "Projectile Ammunition",
-        "Quantum Computer", "Repair Kit", "Solar Mirror",
-        "Starship Launch Fuel", "Platinum",
-    ]),
-    (9, "Special & Temporary", [
-        "Carbon", "Antimatter Housing",
-    ]),
+    (8, "Overflow & General Stock", []),
+    (9, "Special & Temporary Storage", []),
 ]
 
 
@@ -228,22 +227,16 @@ async def seed_and_migrate():
             logging.info("Migrated container %s items", doc.get("number"))
 
     if current_version < SEED_VERSION:
-        # Only ADD missing containers (preserve user's data on existing ones)
-        existing_numbers = set()
-        async for d in db.containers.find({}, {"number": 1}):
-            existing_numbers.add(d["number"])
-        for n, name, items in SEED_CONTAINERS:
-            if n not in existing_numbers:
-                await db.containers.insert_one({
-                    "number": n, "name": name,
-                    "items": [{"name": it, "tags": []} for it in items],
-                })
+        # V4 is a major taxonomy re-organization — replace all containers with
+        # fresh seed. User's added items and renames get reset intentionally.
+        await db.containers.delete_many({})
+        await db.containers.insert_many(_build_seed_docs())
         await db.meta.update_one(
             {"_id": "seed"},
             {"$set": {"version": SEED_VERSION, "at": datetime.now(timezone.utc).isoformat()}},
             upsert=True,
         )
-        logging.info("Seed metadata bumped to v%d (existing data preserved)", SEED_VERSION)
+        logging.info("Reseeded to v%d (taxonomy update)", SEED_VERSION)
 
 
 async def _get_container(number: int) -> dict:

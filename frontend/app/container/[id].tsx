@@ -21,12 +21,14 @@ import * as Clipboard from "expo-clipboard";
 import QRCode from "react-native-qrcode-svg";
 import { API, COLORS, Container, Item } from "@/src/theme";
 import AdBanner from "@/src/components/AdBanner";
+import { useT } from "@/src/lib/i18n";
 
 const ALL = "__all__";
 
 export default function ContainerDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const t = useT();
   const number = Number(id);
 
   const [container, setContainer] = useState<Container | null>(null);
@@ -181,7 +183,7 @@ export default function ContainerDetailScreen() {
             <Ionicons name="chevron-back" size={22} color={COLORS.onSurface} />
           </Pressable>
           <View style={{ flex: 1 }}>
-            <Text style={styles.headerLabel}>CONTENTOR</Text>
+            <Text style={styles.headerLabel}>{t("container")}</Text>
             <View style={styles.headerRow}>
               <Text style={styles.headerNum}>{String(number).padStart(2, "0")}</Text>
               <Text style={styles.headerName} numberOfLines={2}>{container?.name || ""}</Text>
@@ -201,7 +203,7 @@ export default function ContainerDetailScreen() {
               contentContainerStyle={styles.chipRowContent}
             >
               <TagChip
-                label="Todas"
+                label={t("all_tags")}
                 active={activeTag === ALL}
                 onPress={() => setActiveTag(ALL)}
                 testID="tag-chip-all"
@@ -232,24 +234,24 @@ export default function ContainerDetailScreen() {
             ListHeaderComponent={
               <View style={styles.statsRow}>
                 <Text style={styles.statsText}>
-                  {filteredItems.length} item{filteredItems.length === 1 ? "" : "s"}
+                  {filteredItems.length} {filteredItems.length === 1 ? t("items_one") : t("items_many")}
                   {activeTag !== ALL ? `  ·  #${activeTag}` : ""}
                 </Text>
-                <Text style={styles.hintText}>Long-press para editar tags</Text>
+                <Text style={styles.hintText}>{t("long_press_tags_hint")}</Text>
               </View>
             }
             ListEmptyComponent={
               <View style={styles.emptyBox} testID="empty-container">
                 <Ionicons name="cube-outline" size={40} color={COLORS.onSurface2} />
                 <Text style={styles.emptyTitle}>
-                  {activeTag === ALL ? "Contentor vazio" : "Sem itens com esta tag"}
+                  {activeTag === ALL ? t("empty_container") : t("no_items_tag")}
                 </Text>
                 {activeTag === ALL && (
                   <>
-                    <Text style={styles.emptySub}>Adiciona o primeiro item.</Text>
+                    <Text style={styles.emptySub}>{t("empty_container_sub")}</Text>
                     <Pressable testID="empty-add-btn" onPress={() => setAddOpen(true)} style={styles.emptyBtn}>
                       <Ionicons name="add" size={16} color="#000" />
-                      <Text style={styles.emptyBtnText}>ADICIONAR ITEM</Text>
+                      <Text style={styles.emptyBtnText}>{t("add_item")}</Text>
                     </Pressable>
                   </>
                 )}
@@ -313,15 +315,15 @@ export default function ContainerDetailScreen() {
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setAddOpen(false)} />
           <View style={styles.sheet} testID="add-sheet">
             <View style={styles.sheetHandle} />
-            <Text style={styles.sheetTitle}>Adicionar Item</Text>
+            <Text style={styles.sheetTitle}>{t("sheet_add_title")}</Text>
             <Text style={styles.sheetSub}>
-              Contentor {String(number).padStart(2, "0")} · {container?.name}
+              {t("container")} {String(number).padStart(2, "0")} · {container?.name}
             </Text>
             <TextInput
               testID="add-input"
               value={newItemName}
               onChangeText={(t) => { setNewItemName(t); if (errorMsg) setErrorMsg(""); }}
-              placeholder="Nome do item (em inglês)"
+              placeholder={t("sheet_item_name_ph") as unknown as string}
               placeholderTextColor={COLORS.onSurface2}
               style={styles.sheetInput}
               autoFocus
@@ -332,7 +334,7 @@ export default function ContainerDetailScreen() {
               testID="add-tags-input"
               value={newItemTags}
               onChangeText={setNewItemTags}
-              placeholder="Tags (separadas por vírgula) — opcional"
+              placeholder={t("sheet_item_tags_ph")}
               placeholderTextColor={COLORS.onSurface2}
               style={[styles.sheetInput, { marginTop: 10 }]}
               autoCapitalize="none"
@@ -342,10 +344,10 @@ export default function ContainerDetailScreen() {
             {errorMsg ? <Text style={styles.errText} testID="add-error">{errorMsg}</Text> : null}
             <View style={styles.sheetRow}>
               <Pressable testID="add-cancel" onPress={() => { setAddOpen(false); setNewItemName(""); setNewItemTags(""); setErrorMsg(""); }} style={[styles.sheetBtn, styles.sheetBtnGhost]}>
-                <Text style={styles.sheetBtnGhostText}>CANCELAR</Text>
+                <Text style={styles.sheetBtnGhostText}>{t("cancel")}</Text>
               </Pressable>
               <Pressable testID="add-submit" onPress={handleAdd} disabled={saving} style={[styles.sheetBtn, styles.sheetBtnPrimary, saving && { opacity: 0.6 }]}>
-                {saving ? <ActivityIndicator color="#000" /> : <Text style={styles.sheetBtnPrimaryText}>GUARDAR</Text>}
+                {saving ? <ActivityIndicator color="#000" /> : <Text style={styles.sheetBtnPrimaryText}>{t("save")}</Text>}
               </Pressable>
             </View>
           </View>
@@ -358,13 +360,13 @@ export default function ContainerDetailScreen() {
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setEditTarget(null)} />
           <View style={styles.sheet} testID="edit-sheet">
             <View style={styles.sheetHandle} />
-            <Text style={styles.sheetTitle}>Editar Tags</Text>
+            <Text style={styles.sheetTitle}>{t("edit_tags")}</Text>
             <Text style={styles.sheetSub}>{editTarget?.name}</Text>
             <TextInput
               testID="edit-tags-input"
               value={editTagsInput}
               onChangeText={setEditTagsInput}
-              placeholder="ex: raro, combustível, refinado"
+              placeholder={t("tags_ph")}
               placeholderTextColor={COLORS.onSurface2}
               style={styles.sheetInput}
               autoFocus
@@ -374,10 +376,10 @@ export default function ContainerDetailScreen() {
             />
             <View style={styles.sheetRow}>
               <Pressable testID="edit-cancel" onPress={() => setEditTarget(null)} style={[styles.sheetBtn, styles.sheetBtnGhost]}>
-                <Text style={styles.sheetBtnGhostText}>CANCELAR</Text>
+                <Text style={styles.sheetBtnGhostText}>{t("cancel")}</Text>
               </Pressable>
               <Pressable testID="edit-submit" onPress={submitEditTags} disabled={savingEdit} style={[styles.sheetBtn, styles.sheetBtnPrimary, savingEdit && { opacity: 0.6 }]}>
-                {savingEdit ? <ActivityIndicator color="#000" /> : <Text style={styles.sheetBtnPrimaryText}>GUARDAR</Text>}
+                {savingEdit ? <ActivityIndicator color="#000" /> : <Text style={styles.sheetBtnPrimaryText}>{t("save")}</Text>}
               </Pressable>
             </View>
           </View>
@@ -407,20 +409,20 @@ export default function ContainerDetailScreen() {
                   />
                 </View>
                 <Text style={styles.shareHint}>
-                  Outro jogador pode ler este QR ou colar o código na sua app.
+                  {t("share_hint")}
                 </Text>
                 <View style={styles.codeBox} testID="share-code">
                   <Text style={styles.codeText} numberOfLines={2}>{sharePayload}</Text>
                 </View>
                 <Pressable testID="share-copy" onPress={copyShare} style={[styles.sheetBtn, styles.sheetBtnPrimary, { marginTop: 12 }]}>
-                  <Text style={styles.sheetBtnPrimaryText}>COPIAR CÓDIGO</Text>
+                  <Text style={styles.sheetBtnPrimaryText}>{t("copy_code")}</Text>
                 </Pressable>
               </>
             ) : (
-              <Text style={styles.errText}>Falha ao gerar link.</Text>
+              <Text style={styles.errText}>{t("share_fail")}</Text>
             )}
             <Pressable testID="share-close" onPress={() => setShareOpen(false)} style={[styles.sheetBtn, styles.sheetBtnGhost, { marginTop: 10 }]}>
-              <Text style={styles.sheetBtnGhostText}>FECHAR</Text>
+              <Text style={styles.sheetBtnGhostText}>{t("close")}</Text>
             </Pressable>
           </View>
         </View>

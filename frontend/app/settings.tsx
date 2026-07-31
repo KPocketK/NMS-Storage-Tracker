@@ -17,10 +17,12 @@ import { useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import { API, COLORS } from "@/src/theme";
 import { useEntitlements } from "@/src/lib/entitlements";
+import { useI18n } from "@/src/lib/i18n";
 
 export default function SettingsScreen() {
   const router = useRouter();
   const { premium, kind } = useEntitlements();
+  const { lang, setLang, t } = useI18n();
   const [exportData, setExportData] = useState<string>("");
   const [exportLoading, setExportLoading] = useState(false);
 
@@ -117,8 +119,8 @@ export default function SettingsScreen() {
             <Ionicons name="chevron-back" size={22} color={COLORS.onSurface} />
           </Pressable>
           <View style={{ flex: 1 }}>
-            <Text style={styles.headerLabel}>DEFINIÇÕES</Text>
-            <Text style={styles.headerTitle}>Backup & Partilha</Text>
+            <Text style={styles.headerLabel}>{t("settings")}</Text>
+            <Text style={styles.headerTitle}>{t("settings_title")}</Text>
           </View>
         </View>
 
@@ -139,31 +141,58 @@ export default function SettingsScreen() {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.premiumTitle}>
-                  {premium ? "Premium ativo" : "Remover anúncios"}
+                  {premium ? t("premium_active") : t("remove_ads")}
                 </Text>
                 <Text style={styles.premiumSub}>
                   {premium
-                    ? `Sem anúncios · ${kind || "premium"}`
-                    : "€0,99/mês ou €4,99 vitalício"}
+                    ? `${t("premium_active_short")} · ${kind || "premium"}`
+                    : t("ads_price_hint")}
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={20} color={COLORS.onSurface2} />
             </Pressable>
 
+            {/* Language section */}
+            <View style={styles.section} testID="section-language">
+              <View style={styles.sectionHead}>
+                <Ionicons name="language" size={18} color={COLORS.cyan} />
+                <Text style={styles.sectionTitle}>{t("section_language")}</Text>
+              </View>
+              <Text style={styles.sectionSub}>{t("section_language_sub")}</Text>
+              <View style={styles.langRow}>
+                <Pressable
+                  testID="lang-pt"
+                  onPress={() => setLang("pt")}
+                  style={[styles.langChip, lang === "pt" && styles.langChipActive]}
+                >
+                  <Text style={[styles.langChipText, lang === "pt" && styles.langChipTextActive]}>
+                    Português
+                  </Text>
+                </Pressable>
+                <Pressable
+                  testID="lang-en"
+                  onPress={() => setLang("en")}
+                  style={[styles.langChip, lang === "en" && styles.langChipActive]}
+                >
+                  <Text style={[styles.langChipText, lang === "en" && styles.langChipTextActive]}>
+                    English
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+
             {/* Import shared container */}
             <View style={styles.section} testID="section-share-import">
               <View style={styles.sectionHead}>
                 <Ionicons name="qr-code-outline" size={18} color={COLORS.cyan} />
-                <Text style={styles.sectionTitle}>Importar contentor partilhado</Text>
+                <Text style={styles.sectionTitle}>{t("section_share_import")}</Text>
               </View>
-              <Text style={styles.sectionSub}>
-                Cola o código recebido (começa por "nms1:") e escolhe o contentor destino (0-9). Os itens serão adicionados (merge, sem duplicados).
-              </Text>
+              <Text style={styles.sectionSub}>{t("section_share_import_sub")}</Text>
               <TextInput
                 testID="share-import-input"
                 value={shareText}
                 onChangeText={setShareText}
-                placeholder="nms1:..."
+                placeholder={t("share_import_input_ph")}
                 placeholderTextColor={COLORS.onSurface2}
                 style={[styles.input, { minHeight: 80 }]}
                 multiline
@@ -174,7 +203,7 @@ export default function SettingsScreen() {
                 testID="share-import-target"
                 value={shareTarget}
                 onChangeText={setShareTarget}
-                placeholder="Contentor destino (0-9)"
+                placeholder={t("target_container_ph")}
                 placeholderTextColor={COLORS.onSurface2}
                 style={[styles.input, { marginTop: 10 }]}
                 keyboardType="number-pad"
@@ -191,7 +220,7 @@ export default function SettingsScreen() {
                 disabled={shareBusy}
                 style={[styles.btnPrimary, shareBusy && { opacity: 0.6 }]}
               >
-                {shareBusy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>IMPORTAR</Text>}
+                {shareBusy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>{t("import_action")}</Text>}
               </Pressable>
             </View>
 
@@ -199,13 +228,11 @@ export default function SettingsScreen() {
             <View style={styles.section} testID="section-export">
               <View style={styles.sectionHead}>
                 <Ionicons name="cloud-download-outline" size={18} color={COLORS.cyan} />
-                <Text style={styles.sectionTitle}>Exportar inventário</Text>
+                <Text style={styles.sectionTitle}>{t("section_export")}</Text>
               </View>
-              <Text style={styles.sectionSub}>
-                Gera um JSON com todos os contentores para backup.
-              </Text>
+              <Text style={styles.sectionSub}>{t("section_export_sub")}</Text>
               <Pressable testID="export-btn" onPress={doExport} disabled={exportLoading} style={[styles.btnPrimary, exportLoading && { opacity: 0.6 }]}>
-                {exportLoading ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>GERAR JSON</Text>}
+                {exportLoading ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>{t("generate_json")}</Text>}
               </Pressable>
               {exportData ? (
                 <>
@@ -215,7 +242,7 @@ export default function SettingsScreen() {
                     </ScrollView>
                   </View>
                   <Pressable testID="export-copy" onPress={copyExport} style={[styles.btnGhost, { marginTop: 10 }]}>
-                    <Text style={styles.btnGhostText}>COPIAR JSON</Text>
+                    <Text style={styles.btnGhostText}>{t("copy_json")}</Text>
                   </Pressable>
                 </>
               ) : null}
@@ -225,11 +252,9 @@ export default function SettingsScreen() {
             <View style={styles.section} testID="section-import">
               <View style={styles.sectionHead}>
                 <Ionicons name="cloud-upload-outline" size={18} color={COLORS.cyan} />
-                <Text style={styles.sectionTitle}>Importar inventário</Text>
+                <Text style={styles.sectionTitle}>{t("section_import")}</Text>
               </View>
-              <Text style={styles.sectionSub}>
-                Cola um JSON de backup para restaurar os contentores (substitui os existentes com o mesmo número).
-              </Text>
+              <Text style={styles.sectionSub}>{t("section_import_sub")}</Text>
               <TextInput
                 testID="import-input"
                 value={importText}
@@ -247,7 +272,7 @@ export default function SettingsScreen() {
                 </Text>
               )}
               <Pressable testID="import-btn" onPress={doImport} disabled={importBusy} style={[styles.btnPrimary, importBusy && { opacity: 0.6 }]}>
-                {importBusy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>IMPORTAR</Text>}
+                {importBusy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>{t("import_action")}</Text>}
               </Pressable>
             </View>
           </ScrollView>
@@ -287,6 +312,23 @@ const styles = StyleSheet.create({
   },
   premiumTitle: { color: COLORS.onSurface, fontSize: 15, fontWeight: "800", letterSpacing: 0.3 },
   premiumSub: { color: COLORS.onSurface2, fontSize: 12, marginTop: 2 },
+  langRow: { flexDirection: "row", gap: 10, marginTop: 4 },
+  langChip: {
+    flex: 1,
+    height: 44,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surface3,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  langChipActive: {
+    borderColor: COLORS.brand,
+    backgroundColor: "rgba(255,140,0,0.10)",
+  },
+  langChipText: { color: COLORS.onSurface2, fontSize: 13, fontWeight: "700", letterSpacing: 0.5 },
+  langChipTextActive: { color: COLORS.brand },
   section: {
     backgroundColor: COLORS.surface2,
     borderWidth: 1, borderColor: COLORS.border,

@@ -19,6 +19,7 @@ import Constants from "expo-constants";
 import { COLORS } from "@/src/theme";
 import { useEntitlements } from "@/src/lib/entitlements";
 import { buyProduct, restorePurchases } from "@/src/lib/iap";
+import { useT } from "@/src/lib/i18n";
 
 const PRODUCTS = {
   monthly: { id: "premium_monthly", price: "€0,99 / mês", label: "Mensal" },
@@ -29,7 +30,13 @@ const OWNER_TAP_TRIGGER = 7;
 
 export default function PaywallScreen() {
   const router = useRouter();
+  const t = useT();
   const { premium, kind, ownerUnlock, claimPurchase, deviceId } = useEntitlements();
+
+  const PRODUCT_LABELS = {
+    monthly: { id: "premium_monthly", price: t("plan_monthly_price"), label: t("plan_monthly"), hint: t("plan_monthly_hint") },
+    lifetime: { id: "premium_lifetime", price: t("plan_lifetime_price"), label: t("plan_lifetime"), hint: t("plan_lifetime_hint") },
+  };
 
   const [buying, setBuying] = useState<string | null>(null);
   const [restoring, setRestoring] = useState(false);
@@ -140,9 +147,9 @@ export default function PaywallScreen() {
           <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
             <View style={styles.hero}>
               <Ionicons name="planet-outline" size={40} color={COLORS.cyan} />
-              <Text style={styles.heroTitle}>Zero anúncios. Zero distrações.</Text>
+              <Text style={styles.heroTitle}>{t("paywall_hero_title")}</Text>
               <Text style={styles.heroSub}>
-                Suporta o desenvolvimento e desbloqueia a experiência limpa.
+                {t("paywall_hero_sub")}
               </Text>
             </View>
 
@@ -150,7 +157,7 @@ export default function PaywallScreen() {
               <View style={styles.premiumBox} testID="premium-active">
                 <Ionicons name="checkmark-circle" size={22} color={COLORS.cyan} />
                 <Text style={styles.premiumText}>
-                  Premium ativo{kind ? ` · ${kind}` : ""}
+                  {t("premium_active")}{kind ? ` · ${kind}` : ""}
                 </Text>
               </View>
             ) : (
@@ -184,24 +191,20 @@ export default function PaywallScreen() {
                   ) : (
                     <>
                       <Ionicons name="refresh" size={14} color={COLORS.cyan} />
-                      <Text style={styles.restoreText}>RESTAURAR COMPRAS</Text>
+                      <Text style={styles.restoreText}>{t("restore_purchases")}</Text>
                     </>
                   )}
                 </Pressable>
 
                 <Text style={styles.legalText}>
-                  Compras processadas pelo Google Play e associadas à tua conta
-                  Google. Podes cancelar a subscrição mensal a qualquer altura
-                  em Play Store → Subscrições. A compra vitalícia fica associada
-                  à tua conta para sempre — usa "Restaurar compras" se mudares
-                  de dispositivo.
+                  {t("legal_text")}
                 </Text>
 
                 {isExpoGo && (
                   <View style={styles.noteBox}>
                     <Ionicons name="information-circle-outline" size={16} color={COLORS.brand} />
                     <Text style={styles.noteText}>
-                      Preview: as compras funcionam depois do build Android via Play Store.
+                      {t("preview_note")}
                     </Text>
                   </View>
                 )}
@@ -243,14 +246,14 @@ export default function PaywallScreen() {
             <View style={styles.sheetHandle} />
             <View style={styles.sheetHead}>
               <Ionicons name="key-outline" size={18} color={COLORS.brand} />
-              <Text style={styles.sheetTitle}>Modo owner</Text>
+              <Text style={styles.sheetTitle}>{t("owner_mode")}</Text>
             </View>
-            <Text style={styles.sheetSub}>Introduz o código secreto para desbloquear premium neste dispositivo.</Text>
+            <Text style={styles.sheetSub}>{t("owner_hint")}</Text>
             <TextInput
               testID="owner-code-input"
               value={ownerCode}
               onChangeText={setOwnerCode}
-              placeholder="Código"
+              placeholder={t("owner_code_ph")}
               placeholderTextColor={COLORS.onSurface2}
               style={styles.input}
               autoCapitalize="characters"
@@ -271,7 +274,7 @@ export default function PaywallScreen() {
                 onPress={() => { setOwnerSheetOpen(false); setOwnerMsg(null); setOwnerCode(""); }}
                 style={[styles.sheetBtn, styles.sheetBtnGhost]}
               >
-                <Text style={styles.sheetBtnGhostText}>CANCELAR</Text>
+                <Text style={styles.sheetBtnGhostText}>{t("cancel")}</Text>
               </Pressable>
               <Pressable
                 testID="owner-unlock-btn"
@@ -279,7 +282,7 @@ export default function PaywallScreen() {
                 disabled={ownerBusy}
                 style={[styles.sheetBtn, styles.sheetBtnPrimary, ownerBusy && { opacity: 0.6 }]}
               >
-                {ownerBusy ? <ActivityIndicator color="#000" /> : <Text style={styles.sheetBtnPrimaryText}>DESBLOQUEAR</Text>}
+                {ownerBusy ? <ActivityIndicator color="#000" /> : <Text style={styles.sheetBtnPrimaryText}>{t("unlock")}</Text>}
               </Pressable>
             </View>
           </View>
@@ -290,11 +293,11 @@ export default function PaywallScreen() {
 }
 
 function ProductCard({
-  label, price, hint, highlight, busy, onPress, testID,
+  label, price, hint, highlight, busy, onPress, testID, bestLabel,
 }: {
   label: string; price: string; hint: string;
   highlight?: boolean; busy?: boolean;
-  onPress: () => void; testID?: string;
+  onPress: () => void; testID?: string; bestLabel?: string;
 }) {
   return (
     <Pressable
@@ -313,7 +316,7 @@ function ProductCard({
           <Text style={styles.productLabel}>{label}</Text>
           {highlight && (
             <View style={styles.bestPill}>
-              <Text style={styles.bestPillText}>MELHOR VALOR</Text>
+              <Text style={styles.bestPillText}>{bestLabel || "BEST VALUE"}</Text>
             </View>
           )}
         </View>

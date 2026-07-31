@@ -5,6 +5,7 @@ import { LogBox } from "react-native";
 
 import { useIconFonts } from "@/src/hooks/use-icon-fonts";
 import { EntitlementsProvider } from "@/src/lib/entitlements";
+import { I18nProvider } from "@/src/lib/i18n";
 import { initAdMob } from "@/src/lib/admob";
 import { initIAP, restorePurchases } from "@/src/lib/iap";
 import { API } from "@/src/theme";
@@ -66,8 +67,10 @@ export default function RootLayout() {
   if (!loaded && !error) return null;
 
   return (
-    <EntitlementsProvider>
-      <Stack screenOptions={{ headerShown: false }} />
-    </EntitlementsProvider>
+    <I18nProvider>
+      <EntitlementsProvider>
+        <Stack screenOptions={{ headerShown: false }} />
+      </EntitlementsProvider>
+    </I18nProvider>
   );
 }
