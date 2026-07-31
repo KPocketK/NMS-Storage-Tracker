@@ -385,6 +385,7 @@ const styles = StyleSheet.create({
     paddingBottom: 32,
     borderTopWidth: 1,
     borderColor: COLORS.border,
+    maxHeight: "80%",
   },
   sheetHandle: {
     alignSelf: "center",
