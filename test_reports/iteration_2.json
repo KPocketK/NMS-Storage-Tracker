@@ -1,0 +1,31 @@
+{
+  "summary": "Iteration 2 (rename/tags/share/backup) fully validated. Backend: 22/22 pytest cases PASS at public URL — items object migration (c0[0]={name:'Basalt',tags:[]}), PUT rename + empty-name/no-fields/404, POST idempotent add with tags (case-insensitive dedup), PATCH tags + unknown->404, DELETE by name, GET /search by name AND tag (returns tags field), share encode/decode (with & without 'nms1:' prefix), share/import merge (dedup, preserves existing tags) and replace (overwrite), GET /export shape {version:1,containers[]} with 10 containers, POST /import upsert returns full list. Frontend (390x844 mobile viewport): kebab->/settings works, long-press on container-card-9 opens rename-sheet (after scroll_into_view) and GUARDAR updates the card name and persists; search 'chromatic' still hits and navigates to detail; container detail share button opens share-sheet showing QR + 'nms1:<b64>' copy code and share-close dismisses; tag filter chip row appears once an item has tags, selecting a chip filters list and 'Todas' resets; long-press on item AND the pricetag icon both open edit-tags sheet, GUARDAR updates chips inline and the tag-chip row; Settings: 'Importar contentor partilhado' with empty target shows '(0-9) inválido' error; 'Exportar inventário'->GERAR JSON shows JSON preview containing version+containers and COPIAR JSON button; 'Importar inventário' with 'not-json' shows 'JSON inválido' error and with a valid roundtripped JSON shows 'Importado 10 contentor(es).' Regression: add/remove item still work; home search/hit/navigation works.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "index.tsx (& detail)", "issues": ["Pre-existing RN Web deprecation warnings: 'shadow*' style props (use boxShadow) and props.pointerEvents (use style.pointerEvents). Non-blocking, unchanged from iter 1."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_containers.py", "/app/test_reports/pytest/results.xml"],
+  "action_items": [
+    "(Optional/LOW) Migrate remaining shadow*/pointerEvents style props to satisfy RN Web deprecation warnings."
+  ],
+  "critical_code_review_comments": [
+    "server.py: seed_and_migrate() correctly normalizes legacy string items to {name,tags} on startup — good.",
+    "Add is case-insensitive idempotent by name (lowercase set) — good.",
+    "Share encode/decode accepts optional 'nms1:' prefix and handles missing base64 padding via '=' fill — good.",
+    "share/import merge dedup uses lowercase name comparison and preserves existing item tags (does not overwrite when name already present).",
+    "MongoDB _id is projected out via projection={'_id':0} everywhere — good.",
+    "Frontend uses process.env.EXPO_PUBLIC_BACKEND_URL via /src/theme API constant — good.",
+    "All interactive elements have testID attributes — good coverage."
+  ],
+  "updated_files": ["/app/backend/tests/test_containers.py (rewritten for iter 2: 22 cases covering migration, PUT rename, tags, share encode/decode/import, export/import)"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Backend DB already seeded (iter 1). Tests used TEST_-prefixed transient items on containers 8/9 and restored original c8/c9 state on teardown.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Iteration 2 feature set (rename, tags, share, export/import) verified end-to-end. Notes for future: (1) Playwright long-press on Pressable's onLongPress in RN Web works with mouse.down + wait 700-1200ms + mouse.up, but ONLY if the element is in the viewport — must call scroll_into_view_if_needed() first (this is why the first attempt on card 9 timed out). (2) Export/Import roundtrip validated by importing the exported JSON directly. (3) DELETE endpoint accepts a JSON body via requests.request('DELETE', json=...)."
+}

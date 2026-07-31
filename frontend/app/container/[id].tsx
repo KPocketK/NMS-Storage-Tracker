@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -6,6 +6,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -16,22 +17,11 @@ import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
+import * as Clipboard from "expo-clipboard";
+import QRCode from "react-native-qrcode-svg";
+import { API, COLORS, Container, Item } from "@/src/theme";
 
-const API = `${process.env.EXPO_PUBLIC_BACKEND_URL}/api`;
-
-const COLORS = {
-  surface: "#0D1017",
-  surface2: "#1A1D24",
-  surface3: "#252932",
-  onSurface: "#FFFFFF",
-  onSurface2: "#A3A8B8",
-  brand: "#FF8C00",
-  cyan: "#00F3E7",
-  border: "#2A2E39",
-  error: "#FF4D4D",
-};
-
-type Container = { number: number; name: string; items: string[] };
+const ALL = "__all__";
 
 export default function ContainerDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -40,10 +30,21 @@ export default function ContainerDetailScreen() {
 
   const [container, setContainer] = useState<Container | null>(null);
   const [loading, setLoading] = useState(true);
+  const [activeTag, setActiveTag] = useState<string>(ALL);
+
   const [addOpen, setAddOpen] = useState(false);
-  const [newItem, setNewItem] = useState("");
+  const [newItemName, setNewItemName] = useState("");
+  const [newItemTags, setNewItemTags] = useState("");
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+
+  const [editTarget, setEditTarget] = useState<Item | null>(null);
+  const [editTagsInput, setEditTagsInput] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  const [shareOpen, setShareOpen] = useState(false);
+  const [sharePayload, setSharePayload] = useState<string>("");
+  const [shareLoading, setShareLoading] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -61,9 +62,24 @@ export default function ContainerDetailScreen() {
     load();
   }, [load]);
 
+  const allTags = useMemo(() => {
+    const set = new Set<string>();
+    container?.items.forEach((it) => it.tags.forEach((t) => set.add(t)));
+    return Array.from(set).sort();
+  }, [container]);
+
+  const filteredItems = useMemo(() => {
+    if (!container) return [];
+    if (activeTag === ALL) return container.items;
+    return container.items.filter((it) => it.tags.includes(activeTag));
+  }, [container, activeTag]);
+
+  const parseTags = (s: string) =>
+    s.split(",").map((t) => t.trim()).filter(Boolean);
+
   const handleAdd = async () => {
-    const value = newItem.trim();
-    if (!value) {
+    const name = newItemName.trim();
+    if (!name) {
       setErrorMsg("Nome do item obrigatório");
       return;
     }
@@ -73,12 +89,13 @@ export default function ContainerDetailScreen() {
       const res = await fetch(`${API}/containers/${number}/items`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ item: value }),
+        body: JSON.stringify({ item: name, tags: parseTags(newItemTags) }),
       });
-      if (!res.ok) throw new Error("bad response");
+      if (!res.ok) throw new Error("bad");
       const updated: Container = await res.json();
       setContainer(updated);
-      setNewItem("");
+      setNewItemName("");
+      setNewItemTags("");
       setAddOpen(false);
       if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch (e) {
@@ -88,16 +105,15 @@ export default function ContainerDetailScreen() {
     }
   };
 
-  const handleRemove = async (item: string) => {
+  const handleRemove = async (item: Item) => {
     if (!container) return;
-    // optimistic
     const prev = container;
-    setContainer({ ...container, items: container.items.filter((i) => i !== item) });
+    setContainer({ ...container, items: container.items.filter((i) => i.name !== item.name) });
     try {
       const res = await fetch(`${API}/containers/${number}/items`, {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ item }),
+        body: JSON.stringify({ item: item.name }),
       });
       if (!res.ok) throw new Error("bad");
       const updated: Container = await res.json();
@@ -108,29 +124,99 @@ export default function ContainerDetailScreen() {
     }
   };
 
+  const startEditTags = (item: Item) => {
+    setEditTarget(item);
+    setEditTagsInput(item.tags.join(", "));
+  };
+
+  const submitEditTags = async () => {
+    if (!editTarget) return;
+    setSavingEdit(true);
+    try {
+      const res = await fetch(`${API}/containers/${number}/items`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ item: editTarget.name, tags: parseTags(editTagsInput) }),
+      });
+      if (!res.ok) throw new Error("bad");
+      const updated: Container = await res.json();
+      setContainer(updated);
+      setEditTarget(null);
+    } catch (e) {
+      // keep open
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const openShare = async () => {
+    setShareOpen(true);
+    setShareLoading(true);
+    try {
+      const res = await fetch(`${API}/share/${number}`);
+      const data = await res.json();
+      setSharePayload(`nms1:${data.data}`);
+    } catch (e) {
+      setSharePayload("");
+    } finally {
+      setShareLoading(false);
+    }
+  };
+
+  const copyShare = async () => {
+    if (!sharePayload) return;
+    try {
+      await Clipboard.setStringAsync(sharePayload);
+      if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    } catch {}
+  };
+
   return (
     <View style={styles.root}>
       <StatusBar style="light" />
       <SafeAreaView style={{ flex: 1 }} edges={["top", "left", "right"]}>
         <View style={styles.header}>
-          <Pressable
-            testID="back-btn"
-            onPress={() => router.back()}
-            style={styles.backBtn}
-            hitSlop={12}
-          >
+          <Pressable testID="back-btn" onPress={() => router.back()} style={styles.iconBtn} hitSlop={12}>
             <Ionicons name="chevron-back" size={22} color={COLORS.onSurface} />
           </Pressable>
           <View style={{ flex: 1 }}>
             <Text style={styles.headerLabel}>CONTENTOR</Text>
             <View style={styles.headerRow}>
               <Text style={styles.headerNum}>{String(number).padStart(2, "0")}</Text>
-              <Text style={styles.headerName} numberOfLines={2}>
-                {container?.name || ""}
-              </Text>
+              <Text style={styles.headerName} numberOfLines={2}>{container?.name || ""}</Text>
             </View>
           </View>
+          <Pressable testID="share-btn" onPress={openShare} style={styles.iconBtn} hitSlop={8}>
+            <Ionicons name="share-social-outline" size={20} color={COLORS.cyan} />
+          </Pressable>
         </View>
+
+        {/* Tag filter chip row (sticky) */}
+        {allTags.length > 0 && (
+          <View style={styles.chipRowWrap}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chipRowContent}
+            >
+              <TagChip
+                label="Todas"
+                active={activeTag === ALL}
+                onPress={() => setActiveTag(ALL)}
+                testID="tag-chip-all"
+              />
+              {allTags.map((t) => (
+                <TagChip
+                  key={t}
+                  label={t}
+                  active={activeTag === t}
+                  onPress={() => setActiveTag(t)}
+                  testID={`tag-chip-${t}`}
+                />
+              ))}
+            </ScrollView>
+          </View>
+        )}
 
         {loading ? (
           <View style={styles.loadingBox}>
@@ -139,52 +225,76 @@ export default function ContainerDetailScreen() {
         ) : (
           <FlatList
             testID="items-list"
-            data={container?.items || []}
-            keyExtractor={(it, i) => `${it}-${i}`}
+            data={filteredItems}
+            keyExtractor={(it, i) => `${it.name}-${i}`}
             contentContainerStyle={styles.listPad}
             ListHeaderComponent={
               <View style={styles.statsRow}>
                 <Text style={styles.statsText}>
-                  {container?.items.length ?? 0} item{(container?.items.length ?? 0) === 1 ? "" : "s"}
+                  {filteredItems.length} item{filteredItems.length === 1 ? "" : "s"}
+                  {activeTag !== ALL ? `  ·  #${activeTag}` : ""}
                 </Text>
-                <View style={styles.divider} />
+                <Text style={styles.hintText}>Long-press para editar tags</Text>
               </View>
             }
             ListEmptyComponent={
               <View style={styles.emptyBox} testID="empty-container">
                 <Ionicons name="cube-outline" size={40} color={COLORS.onSurface2} />
-                <Text style={styles.emptyTitle}>Contentor vazio</Text>
-                <Text style={styles.emptySub}>Adiciona o primeiro item.</Text>
-                <Pressable
-                  testID="empty-add-btn"
-                  onPress={() => setAddOpen(true)}
-                  style={styles.emptyBtn}
-                >
-                  <Ionicons name="add" size={16} color="#000" />
-                  <Text style={styles.emptyBtnText}>ADICIONAR ITEM</Text>
-                </Pressable>
+                <Text style={styles.emptyTitle}>
+                  {activeTag === ALL ? "Contentor vazio" : "Sem itens com esta tag"}
+                </Text>
+                {activeTag === ALL && (
+                  <>
+                    <Text style={styles.emptySub}>Adiciona o primeiro item.</Text>
+                    <Pressable testID="empty-add-btn" onPress={() => setAddOpen(true)} style={styles.emptyBtn}>
+                      <Ionicons name="add" size={16} color="#000" />
+                      <Text style={styles.emptyBtnText}>ADICIONAR ITEM</Text>
+                    </Pressable>
+                  </>
+                )}
               </View>
             }
             renderItem={({ item }) => (
-              <View style={styles.itemRow} testID={`item-row-${item}`}>
+              <Pressable
+                testID={`item-row-${item.name}`}
+                onLongPress={() => startEditTags(item)}
+                delayLongPress={350}
+                style={({ pressed }) => [styles.itemRow, pressed && { borderColor: COLORS.cyan }]}
+              >
                 <View style={styles.itemDot} />
-                <Text style={styles.itemText} numberOfLines={2}>
-                  {item}
-                </Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.itemText} numberOfLines={2}>{item.name}</Text>
+                  {item.tags.length > 0 && (
+                    <View style={styles.itemTagsRow}>
+                      {item.tags.map((t) => (
+                        <View key={t} style={styles.miniTag}>
+                          <Text style={styles.miniTagText}>{t}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </View>
                 <Pressable
-                  testID={`remove-${item}`}
+                  testID={`edit-tags-${item.name}`}
+                  onPress={() => startEditTags(item)}
+                  hitSlop={8}
+                  style={styles.iconMini}
+                >
+                  <Ionicons name="pricetag-outline" size={16} color={COLORS.onSurface2} />
+                </Pressable>
+                <Pressable
+                  testID={`remove-${item.name}`}
                   onPress={() => handleRemove(item)}
                   hitSlop={8}
-                  style={styles.removeBtn}
+                  style={styles.iconMini}
                 >
                   <Ionicons name="trash-outline" size={18} color={COLORS.error} />
                 </Pressable>
-              </View>
+              </Pressable>
             )}
           />
         )}
 
-        {/* FAB */}
         <Pressable
           testID="fab-add"
           onPress={() => setAddOpen(true)}
@@ -195,16 +305,8 @@ export default function ContainerDetailScreen() {
       </SafeAreaView>
 
       {/* Add item modal */}
-      <Modal
-        transparent
-        visible={addOpen}
-        animationType="slide"
-        onRequestClose={() => setAddOpen(false)}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={styles.modalRoot}
-        >
+      <Modal transparent visible={addOpen} animationType="slide" onRequestClose={() => setAddOpen(false)}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.modalRoot}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setAddOpen(false)} />
           <View style={styles.sheet} testID="add-sheet">
             <View style={styles.sheetHandle} />
@@ -214,214 +316,238 @@ export default function ContainerDetailScreen() {
             </Text>
             <TextInput
               testID="add-input"
-              value={newItem}
-              onChangeText={(t) => {
-                setNewItem(t);
-                if (errorMsg) setErrorMsg("");
-              }}
+              value={newItemName}
+              onChangeText={(t) => { setNewItemName(t); if (errorMsg) setErrorMsg(""); }}
               placeholder="Nome do item (em inglês)"
               placeholderTextColor={COLORS.onSurface2}
               style={styles.sheetInput}
               autoFocus
               autoCorrect={false}
-              onSubmitEditing={handleAdd}
-              returnKeyType="done"
+              returnKeyType="next"
             />
-            {errorMsg ? (
-              <Text style={styles.errText} testID="add-error">{errorMsg}</Text>
-            ) : null}
+            <TextInput
+              testID="add-tags-input"
+              value={newItemTags}
+              onChangeText={setNewItemTags}
+              placeholder="Tags (separadas por vírgula) — opcional"
+              placeholderTextColor={COLORS.onSurface2}
+              style={[styles.sheetInput, { marginTop: 10 }]}
+              autoCapitalize="none"
+              returnKeyType="done"
+              onSubmitEditing={handleAdd}
+            />
+            {errorMsg ? <Text style={styles.errText} testID="add-error">{errorMsg}</Text> : null}
             <View style={styles.sheetRow}>
-              <Pressable
-                testID="add-cancel"
-                onPress={() => {
-                  setAddOpen(false);
-                  setNewItem("");
-                  setErrorMsg("");
-                }}
-                style={[styles.sheetBtn, styles.sheetBtnGhost]}
-              >
+              <Pressable testID="add-cancel" onPress={() => { setAddOpen(false); setNewItemName(""); setNewItemTags(""); setErrorMsg(""); }} style={[styles.sheetBtn, styles.sheetBtnGhost]}>
                 <Text style={styles.sheetBtnGhostText}>CANCELAR</Text>
               </Pressable>
-              <Pressable
-                testID="add-submit"
-                onPress={handleAdd}
-                disabled={saving}
-                style={[styles.sheetBtn, styles.sheetBtnPrimary, saving && { opacity: 0.6 }]}
-              >
-                {saving ? (
-                  <ActivityIndicator color="#000" />
-                ) : (
-                  <Text style={styles.sheetBtnPrimaryText}>GUARDAR</Text>
-                )}
+              <Pressable testID="add-submit" onPress={handleAdd} disabled={saving} style={[styles.sheetBtn, styles.sheetBtnPrimary, saving && { opacity: 0.6 }]}>
+                {saving ? <ActivityIndicator color="#000" /> : <Text style={styles.sheetBtnPrimaryText}>GUARDAR</Text>}
               </Pressable>
             </View>
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      {/* Edit tags modal */}
+      <Modal transparent visible={!!editTarget} animationType="slide" onRequestClose={() => setEditTarget(null)}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.modalRoot}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setEditTarget(null)} />
+          <View style={styles.sheet} testID="edit-sheet">
+            <View style={styles.sheetHandle} />
+            <Text style={styles.sheetTitle}>Editar Tags</Text>
+            <Text style={styles.sheetSub}>{editTarget?.name}</Text>
+            <TextInput
+              testID="edit-tags-input"
+              value={editTagsInput}
+              onChangeText={setEditTagsInput}
+              placeholder="ex: raro, combustível, refinado"
+              placeholderTextColor={COLORS.onSurface2}
+              style={styles.sheetInput}
+              autoFocus
+              autoCapitalize="none"
+              returnKeyType="done"
+              onSubmitEditing={submitEditTags}
+            />
+            <View style={styles.sheetRow}>
+              <Pressable testID="edit-cancel" onPress={() => setEditTarget(null)} style={[styles.sheetBtn, styles.sheetBtnGhost]}>
+                <Text style={styles.sheetBtnGhostText}>CANCELAR</Text>
+              </Pressable>
+              <Pressable testID="edit-submit" onPress={submitEditTags} disabled={savingEdit} style={[styles.sheetBtn, styles.sheetBtnPrimary, savingEdit && { opacity: 0.6 }]}>
+                {savingEdit ? <ActivityIndicator color="#000" /> : <Text style={styles.sheetBtnPrimaryText}>GUARDAR</Text>}
+              </Pressable>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Share modal */}
+      <Modal transparent visible={shareOpen} animationType="slide" onRequestClose={() => setShareOpen(false)}>
+        <View style={styles.modalRoot}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setShareOpen(false)} />
+          <View style={styles.sheet} testID="share-sheet">
+            <View style={styles.sheetHandle} />
+            <Text style={styles.sheetTitle}>Partilhar Contentor</Text>
+            <Text style={styles.sheetSub}>Contentor {String(number).padStart(2, "0")} · {container?.name}</Text>
+            {shareLoading ? (
+              <View style={{ padding: 40, alignItems: "center" }}>
+                <ActivityIndicator color={COLORS.cyan} />
+              </View>
+            ) : sharePayload ? (
+              <>
+                <View style={styles.qrBox}>
+                  <QRCode
+                    value={sharePayload}
+                    size={200}
+                    color="#000"
+                    backgroundColor="#fff"
+                  />
+                </View>
+                <Text style={styles.shareHint}>
+                  Outro jogador pode ler este QR ou colar o código na sua app.
+                </Text>
+                <View style={styles.codeBox} testID="share-code">
+                  <Text style={styles.codeText} numberOfLines={2}>{sharePayload}</Text>
+                </View>
+                <Pressable testID="share-copy" onPress={copyShare} style={[styles.sheetBtn, styles.sheetBtnPrimary, { marginTop: 12 }]}>
+                  <Text style={styles.sheetBtnPrimaryText}>COPIAR CÓDIGO</Text>
+                </Pressable>
+              </>
+            ) : (
+              <Text style={styles.errText}>Falha ao gerar link.</Text>
+            )}
+            <Pressable testID="share-close" onPress={() => setShareOpen(false)} style={[styles.sheetBtn, styles.sheetBtnGhost, { marginTop: 10 }]}>
+              <Text style={styles.sheetBtnGhostText}>FECHAR</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
 
+function TagChip({ label, active, onPress, testID }: { label: string; active: boolean; onPress: () => void; testID?: string }) {
+  return (
+    <Pressable
+      testID={testID}
+      onPress={onPress}
+      style={[chipStyles.chip, active && chipStyles.chipActive]}
+    >
+      <Text style={[chipStyles.chipText, active && chipStyles.chipTextActive]} numberOfLines={1}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+const chipStyles = StyleSheet.create({
+  chip: {
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surface2,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  chipActive: { borderColor: COLORS.brand, backgroundColor: "rgba(255,140,0,0.15)" },
+  chipText: { color: COLORS.onSurface2, fontSize: 12, fontWeight: "700", letterSpacing: 0.5 },
+  chipTextActive: { color: COLORS.brand },
+});
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.surface },
   header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingTop: 8,
-    paddingBottom: 16,
+    flexDirection: "row", alignItems: "center", gap: 8,
+    paddingHorizontal: 12, paddingTop: 8, paddingBottom: 16,
+    borderBottomWidth: 1, borderBottomColor: COLORS.border,
+  },
+  iconBtn: {
+    width: 40, height: 40, borderRadius: 10,
+    alignItems: "center", justifyContent: "center",
+    backgroundColor: COLORS.surface2,
+    borderWidth: 1, borderColor: COLORS.border,
+  },
+  headerLabel: { color: COLORS.brand, fontSize: 10, letterSpacing: 2, fontWeight: "700", marginLeft: 4 },
+  headerRow: { flexDirection: "row", alignItems: "center", gap: 12, marginLeft: 4 },
+  headerNum: { color: COLORS.cyan, fontSize: 34, fontWeight: "800", letterSpacing: 1, minWidth: 48 },
+  headerName: { color: COLORS.onSurface, fontSize: 16, fontWeight: "700", flex: 1, letterSpacing: 0.3 },
+  chipRowWrap: {
+    height: 56,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.surface2,
-    borderWidth: 1,
-    borderColor: COLORS.border,
   },
-  headerLabel: {
-    color: COLORS.brand,
-    fontSize: 10,
-    letterSpacing: 2,
-    fontWeight: "700",
-    marginLeft: 4,
-  },
-  headerRow: { flexDirection: "row", alignItems: "center", gap: 12, marginLeft: 4 },
-  headerNum: {
-    color: COLORS.cyan,
-    fontSize: 34,
-    fontWeight: "800",
-    letterSpacing: 1,
-    minWidth: 48,
-  },
-  headerName: {
-    color: COLORS.onSurface,
-    fontSize: 16,
-    fontWeight: "700",
-    flex: 1,
-    letterSpacing: 0.3,
-  },
+  chipRowContent: { gap: 8, paddingHorizontal: 16, alignItems: "center" },
   loadingBox: { flex: 1, alignItems: "center", justifyContent: "center" },
   listPad: { padding: 16, paddingBottom: 120 },
-  statsRow: { marginBottom: 8 },
-  statsText: {
-    color: COLORS.onSurface2,
-    fontSize: 11,
-    letterSpacing: 2,
-    fontWeight: "700",
-    marginBottom: 8,
-  },
-  divider: { height: 1, backgroundColor: COLORS.border },
+  statsRow: { marginBottom: 8, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  statsText: { color: COLORS.onSurface2, fontSize: 11, letterSpacing: 2, fontWeight: "700" },
+  hintText: { color: COLORS.onSurface2, fontSize: 10, opacity: 0.7 },
   itemRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 14,
+    flexDirection: "row", alignItems: "center", gap: 12,
+    paddingVertical: 12, paddingHorizontal: 14,
     backgroundColor: COLORS.surface2,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 10,
-    marginBottom: 8,
+    borderWidth: 1, borderColor: COLORS.border,
+    borderRadius: 10, marginBottom: 8,
   },
-  itemDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: COLORS.cyan,
+  itemDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.cyan },
+  itemText: { color: COLORS.onSurface, fontSize: 15, fontWeight: "500" },
+  itemTagsRow: { flexDirection: "row", gap: 4, marginTop: 6, flexWrap: "wrap" },
+  miniTag: {
+    backgroundColor: "rgba(255,140,0,0.12)",
+    borderWidth: 1, borderColor: "rgba(255,140,0,0.4)",
+    paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999,
   },
-  itemText: { flex: 1, color: COLORS.onSurface, fontSize: 15, fontWeight: "500" },
-  removeBtn: { padding: 6 },
-  emptyBox: {
-    marginTop: 80,
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 24,
-  },
+  miniTagText: { color: COLORS.brand, fontSize: 10, fontWeight: "700", letterSpacing: 0.5 },
+  iconMini: { padding: 6 },
+  emptyBox: { marginTop: 80, alignItems: "center", gap: 10, paddingHorizontal: 24 },
   emptyTitle: { color: COLORS.onSurface, fontSize: 18, fontWeight: "700" },
   emptySub: { color: COLORS.onSurface2, fontSize: 13, textAlign: "center" },
   emptyBtn: {
-    marginTop: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: COLORS.brand,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 10,
+    marginTop: 12, flexDirection: "row", alignItems: "center", gap: 6,
+    backgroundColor: COLORS.brand, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 10,
   },
   emptyBtnText: { color: "#000", fontSize: 12, fontWeight: "800", letterSpacing: 2 },
   fab: {
-    position: "absolute",
-    right: 20,
-    bottom: 24,
-    width: 56,
-    height: 56,
-    borderRadius: 999,
+    position: "absolute", right: 20, bottom: 24,
+    width: 56, height: 56, borderRadius: 999,
     backgroundColor: COLORS.brand,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: COLORS.brand,
-    shadowOpacity: 0.6,
-    shadowRadius: 12,
-    elevation: 8,
+    alignItems: "center", justifyContent: "center",
+    shadowColor: COLORS.brand, shadowOpacity: 0.6, shadowRadius: 12, elevation: 8,
   },
 
-  modalRoot: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.6)",
-    justifyContent: "flex-end",
-  },
+  modalRoot: { flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "flex-end" },
   sheet: {
     backgroundColor: COLORS.surface2,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 20,
-    paddingBottom: 32,
-    borderTopWidth: 1,
-    borderColor: COLORS.border,
-    maxHeight: "80%",
+    borderTopLeftRadius: 20, borderTopRightRadius: 20,
+    padding: 20, paddingBottom: 32,
+    borderTopWidth: 1, borderColor: COLORS.border,
+    maxHeight: "90%",
   },
-  sheetHandle: {
-    alignSelf: "center",
-    width: 44,
-    height: 4,
-    borderRadius: 999,
-    backgroundColor: COLORS.surface3,
-    marginBottom: 16,
-  },
+  sheetHandle: { alignSelf: "center", width: 44, height: 4, borderRadius: 999, backgroundColor: COLORS.surface3, marginBottom: 16 },
   sheetTitle: { color: COLORS.onSurface, fontSize: 20, fontWeight: "800", letterSpacing: 0.3 },
   sheetSub: { color: COLORS.onSurface2, fontSize: 12, marginTop: 4, marginBottom: 16 },
   sheetInput: {
-    backgroundColor: COLORS.surface3,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    height: 48,
-    color: COLORS.onSurface,
-    fontSize: 15,
+    backgroundColor: COLORS.surface3, borderWidth: 1, borderColor: COLORS.border,
+    borderRadius: 10, paddingHorizontal: 14, height: 48,
+    color: COLORS.onSurface, fontSize: 15,
   },
   errText: { color: COLORS.error, marginTop: 8, fontSize: 12 },
   sheetRow: { flexDirection: "row", gap: 10, marginTop: 20 },
-  sheetBtn: {
-    flex: 1,
-    height: 48,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  sheetBtnGhost: {
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: "transparent",
-  },
+  sheetBtn: { flex: 1, height: 48, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  sheetBtnGhost: { borderWidth: 1, borderColor: COLORS.border, backgroundColor: "transparent" },
   sheetBtnGhostText: { color: COLORS.onSurface2, fontSize: 12, fontWeight: "800", letterSpacing: 2 },
   sheetBtnPrimary: { backgroundColor: COLORS.brand },
   sheetBtnPrimaryText: { color: "#000", fontSize: 12, fontWeight: "800", letterSpacing: 2 },
+  qrBox: { alignSelf: "center", padding: 12, backgroundColor: "#fff", borderRadius: 12 },
+  shareHint: { color: COLORS.onSurface2, fontSize: 12, textAlign: "center", marginTop: 12 },
+  codeBox: {
+    marginTop: 10, backgroundColor: COLORS.surface3,
+    borderWidth: 1, borderColor: COLORS.border, borderRadius: 8,
+    padding: 10,
+  },
+  codeText: { color: COLORS.cyan, fontSize: 11, fontFamily: Platform.select({ ios: "Menlo", android: "monospace" }) },
 });
