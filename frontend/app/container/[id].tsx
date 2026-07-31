@@ -20,6 +20,7 @@ import * as Haptics from "expo-haptics";
 import * as Clipboard from "expo-clipboard";
 import QRCode from "react-native-qrcode-svg";
 import { API, COLORS, Container, Item } from "@/src/theme";
+import AdBanner from "@/src/components/AdBanner";
 
 const ALL = "__all__";
 
@@ -303,6 +304,8 @@ export default function ContainerDetailScreen() {
           <Ionicons name="add" size={26} color="#000" />
         </Pressable>
       </SafeAreaView>
+
+      <AdBanner />
 
       {/* Add item modal */}
       <Modal transparent visible={addOpen} animationType="slide" onRequestClose={() => setAddOpen(false)}>

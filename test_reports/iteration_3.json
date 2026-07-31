@@ -1,0 +1,40 @@
+{
+  "summary": "Iteration 3 (banner ads + paywall + owner unlock + V3 seed) fully validated. Backend: 37/37 pytest pass (22 legacy + 15 new). V3 seed verified: 10 containers with C0 'Basic Construction & Terrestrial' (Basalt, Activated Emeril present), C6 'Ammunition, Scrap & Combat' (Sac Venom present), C7 'Advanced Industry (Alloys)' (Chromatic Metal moved here, 28 items), C8 'Upgrades & Expansions' (Cargo Bulkhead), C9 'Special & Temporary' (Carbon, Antimatter Housing). Admin reseed: POST /api/admin/reseed with correct code returns {ok:true, version:3, containers:10} and resets containers (verified by dirtying c9 then confirming clean); wrong code -> 403. Entitlements: GET /entitlements/status/{unknown} -> {premium:false}; POST /entitlements/owner-unlock with correct code -> premium:true kind:'owner' (persisted via GET); wrong code -> 403; POST /entitlements/claim with kind='subscription'|'lifetime' upserts and returns premium:true; DELETE /entitlements/{id}?code=... revokes (subsequent GET premium:false); wrong code -> 403. Frontend (390x844 mobile): Home shows AD placeholder ('AD' badge) for non-premium; C7 card correctly shows count '28'. Container Detail (/container/7) also shows AD placeholder. Settings 'Remover anúncios · €0,99/mês ou €4,99 vitalício' card at top navigates to /paywall. Paywall shows Monthly (€0,99 / mês) and Lifetime (€4,99 uma vez, MELHOR VALOR pill) product cards, plus Owner code section. Wrong owner code -> red 'Código inválido' error; correct code 'NMS-STARBORN-2026' -> 'Premium ativo · owner' box appears. After unlock, AD placeholder is HIDDEN on both Home and Container Detail (verified in second session where the same deviceId was unlocked). Tapping BUY monthly in web preview shows informative message 'Compras não disponíveis na web. Usa um build Android via Play Store.' — NO crash. Settings still has working share-import, export (with COPIAR JSON), import sections (iter2 regression).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "index.tsx (& detail)", "issues": ["Pre-existing RN Web deprecation warnings: 'shadow*' style props (use boxShadow) and props.pointerEvents (use style.pointerEvents). Non-blocking, unchanged from iter 1/2."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_containers.py",
+    "/app/backend/tests/test_iter3_entitlements.py",
+    "/app/test_reports/pytest/results.xml"
+  ],
+  "action_items": [
+    "(Optional/LOW) Migrate remaining shadow*/pointerEvents style props to satisfy RN Web deprecation warnings.",
+    "(Optional) The legacy test_share_import_merge_and_replace does not restore c9 items after 'replace' mode — mitigated in iter3 by module-scope reseed fixture in test_iter3_entitlements.py. Consider fixing the iter2 test's finally block to POST /import the original c9 snapshot back."
+  ],
+  "critical_code_review_comments": [
+    "server.py: OWNER_UNLOCK_CODE read from env with fallback constant — good. Backend .env has OWNER_UNLOCK_CODE='NMS-STARBORN-2026' — good.",
+    "seed_and_migrate() correctly bumps to v3 and only ADDS missing containers (preserves user data on existing ones). Full reset only via /admin/reseed — good.",
+    "POST /api/admin/reseed and DELETE /api/entitlements/{id} both require owner code (403 on mismatch) — good.",
+    "entitlement_claim: NOTE comment correctly flags that purchase_token verification with Google Play Developer API is deferred to production. Currently accepts client claim as-is — acceptable for scaffolding, MUST be secured before real release.",
+    "AdBanner correctly returns null while entitlements loading (prevents flash on premium users), then renders placeholder on Platform.OS==='web' || Constants.appOwnership==='expo' — good.",
+    "EntitlementsProvider persists deviceId via storage.setItem (localStorage on web) — verified: deviceId 'dev_ms8uh99q_tfhn24si' present in localStorage under key 'nms_device_id'.",
+    "buyProduct (iap.web.ts) returns informative message instead of crashing — verified in Expo Go/web preview.",
+    "MongoDB _id excluded via projection={'_id':0} on containers and entitlements — good."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_containers.py (fixed 2 assertions: 'Chromatic Metal' now in container 7, not 6, per V3)",
+    "/app/backend/tests/test_iter3_entitlements.py (NEW - 15 test cases: V3 seed content, admin reseed with owner code, entitlements status/owner-unlock/claim/revoke)"
+  ],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Module-scope fixture in test_iter3_entitlements.py calls POST /api/admin/reseed with owner code before its tests run, guaranteeing canonical V3 state. Entitlements tests use TEST_dev_<uuid> device IDs and revoke on teardown. Frontend testing left one test deviceId ('dev_ms8uh99q_tfhn24si') with an 'owner' entitlement in the DB — cleanup revoke returned 403 due to URL quoting in test cleanup, but this is a throwaway TEST-generated deviceId with no impact on future runs.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Iteration 3 (banners, paywall, owner unlock, V3 seed) verified end-to-end. Notes: (1) Frontend deviceId is stored in localStorage under key 'nms_device_id' as a JSON-stringified string (wrapping double-quotes). If you need to read it for cleanup, do JSON.parse first. (2) test_iter3_entitlements.py auto-reseeds at module start — do NOT run it in parallel with tests that mutate seed data or state may briefly reset. (3) Real IAP + AdMob only work in an Android native build; in Expo Go/web the app must show placeholders and informative messages instead of crashing — this is verified. (4) OWNER_UNLOCK_CODE lives in backend/.env; if you change it, update backend/tests/test_iter3_entitlements.py OWNER_CODE constant to match (or export env before running pytest)."
+}

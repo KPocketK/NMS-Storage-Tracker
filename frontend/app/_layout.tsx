@@ -4,6 +4,8 @@ import { useEffect } from "react";
 import { LogBox } from "react-native";
 
 import { useIconFonts } from "@/src/hooks/use-icon-fonts";
+import { EntitlementsProvider } from "@/src/lib/entitlements";
+import { initAdMob } from "@/src/lib/admob";
 
 
 // Disable logbox errors etc so that users can see the app
@@ -25,9 +27,17 @@ export default function RootLayout() {
     }
   }, [loaded, error]);
 
+  useEffect(() => {
+    initAdMob();
+  }, []);
+
   // If the CDN is unreachable we fall through on error rather than wedging
   // the app — icons will tofu, but the app still boots.
   if (!loaded && !error) return null;
 
-  return <Stack screenOptions={{ headerShown: false }} />;
+  return (
+    <EntitlementsProvider>
+      <Stack screenOptions={{ headerShown: false }} />
+    </EntitlementsProvider>
+  );
 }

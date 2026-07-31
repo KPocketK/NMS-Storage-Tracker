@@ -7,6 +7,7 @@ import json
 import base64
 import logging
 from pathlib import Path
+from datetime import datetime, timezone
 from pydantic import BaseModel, Field
 from typing import List, Optional
 
@@ -17,6 +18,9 @@ load_dotenv(ROOT_DIR / '.env')
 mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
+
+OWNER_UNLOCK_CODE = os.environ.get("OWNER_UNLOCK_CODE", "NMS-STARBORN-2026")
+SEED_VERSION = 3
 
 app = FastAPI()
 api_router = APIRouter(prefix="/api")
@@ -65,28 +69,53 @@ class ImportPayload(BaseModel):
 
 
 class SharePayload(BaseModel):
-    data: str  # base64-encoded container JSON
+    data: str
 
 
 class ShareImportPayload(BaseModel):
     data: str
     target_number: int
-    mode: str = "merge"  # 'merge' | 'replace'
+    mode: str = "merge"
 
 
-# ---------- Seed Data ----------
+class OwnerReseedPayload(BaseModel):
+    code: str
+
+
+class EntitlementStatus(BaseModel):
+    device_id: str
+    premium: bool
+    kind: Optional[str] = None
+    since: Optional[str] = None
+
+
+class OwnerUnlockPayload(BaseModel):
+    device_id: str
+    code: str
+
+
+class PurchaseClaimPayload(BaseModel):
+    device_id: str
+    product_id: str
+    kind: str  # 'subscription' | 'lifetime'
+    purchase_token: Optional[str] = None
+
+
+# ---------- Seed Data (V3) ----------
 SEED_CONTAINERS = [
     (0, "Basic Construction & Terrestrial", [
-        "Basalt", "Cadmium", "Copper", "Deuterium", "Dioxite", "Emeril",
-        "Frigate Fuel", "Gold", "Gold Nugget", "Indium", "Ionised Cobalt",
-        "Metal Geode", "Paraffinium", "Phosphorus", "Salt", "Vy'keen Dagger",
+        "Basalt", "Activated Emeril", "Activated Indium", "Cadmium", "Copper",
+        "Deuterium", "Dioxite", "Emeril", "Frigate Fuel (50/100/200 Tonnes)",
+        "Gold", "Gold Nugget", "Indium", "Ionised Cobalt", "Vy'keen Effigy",
+        "Metal Geode", "Paraffinium", "Phosphorus", "Salt", "Solanium",
     ]),
     (1, "Tech & Basic Crafting", [
         "Antimatter", "Feline Viscus", "Frost Crystal", "Fungal Mould",
         "Gamma Root", "Grahberry", "Heptaloid Wheat", "Hexaberry",
-        "Impulse Beans", "Kelp Sac", "Meat Flakes", "Meaty Chunk", "Mordite",
+        "Impulse Beans", "Kelp Sac",
+        "Meat Flakes / Meaty Chunk (e outras carnes)", "Mordite",
         "NipNip Buds", "Nitrogen", "Pulpy Roots", "Radon", "Void Egg",
-        "Navigation Data", "Planetary Chart", "Magno-Gold",
+        "Vy'keen Dagger", "Planetary Chart", "Magno-Gold",
         "Tritium Hypercluster", "Sweet Root",
     ]),
     (2, "Fuels & Stellar Metals", [
@@ -95,7 +124,7 @@ SEED_CONTAINERS = [
         "Gek Relic", "Hex Core", "Hexite", "Korvax Casing",
         "Korvax Convergence Cube", "Portal Key", "Somnal Dust",
         "Station Override", "Terrifying Sample", "Living Slime",
-        "Living Glass", "Lubricant", "Wiring Loom", "Sulphurine",
+        "Navigation Data", "Lubricant", "Wiring Loom", "Sulphurine",
         "Residual Goop", "Runed Core", "Salvaged Data",
     ]),
     (3, "Botany, Gases & Cooking", [
@@ -103,7 +132,7 @@ SEED_CONTAINERS = [
         "Crystal Sulphide", "Crystallised Heart", "Derelict Freighter Scrap",
         "Echo Locator", "Echo Seed", "Gravitino Ball", "Hadal Core",
         "Hyaline Brain", "Hypnotic Eye", "Inverted Mirror", "Larval Core",
-        "Living Pearl", "Liquid Explosive", "Warp Cell", "Warp Hypercore",
+        "Living Pearl", "Liquid Explosive", "Living Glass", "Warp Hypercore",
         "Tritium", "Radiant Shard", "Portable Reactor", "Semiconductor",
         "Thermic Condensate",
     ]),
@@ -111,47 +140,52 @@ SEED_CONTAINERS = [
         "AtlasPass v1", "Circuit Board", "Cryo-Pump", "Cryogenic Chamber",
         "Dirty Bronze", "Enriched Carbon", "Fusion Accelerant",
         "Fusion Ignitor", "Geodesite", "Glass", "Grantine", "Heat Capacitor",
-        "Herox", "Hot Ice", "Iridesite", "Lemmium", "Unstable Plasma",
-        "Silver", "Silver Nugget", "Sticky Honey",
+        "Herox", "Hot Ice", "Iridesite", "Lemmium", "Polished Stone",
+        "Warp Cell", "Silver Nugget", "Sticky Honey",
     ]),
     (5, "Salvage & Valuables", [
-        "Ancient Bones", "Exocraft Upgrade Module", "Exosuit Expansion Unit",
+        "Ancient Bones", "Exocraft Upgrade Module",
+        "Exosuit Expansion Unit (Expansão de Inventário)",
         "Exosuit Upgrade Module", "Fleet Command Module",
-        "Forbidden Exosuit Module", "Forbidden Multi-Tool Module",
-        "Freighter Upgrade Module", "Memory Fragment",
-        "Multi-Tool Expansion Slot", "Multi-Tool Upgrade Module",
-        "Psionic Egg", "Spawning Sac", "Starship Upgrade Module",
-        "Storage Augmentation", "Suspicious Module", "Sodium Nitrate",
-        "Pyrite", "Solar Vine", "Star Bulb", "Quad Servo", "Poly Fibre",
-        "Runaway Mould", "Sac Venom", "Salvaged Fleet Unit",
-        "Salvaged Glass", "Storm Crystal", "Tainted Metal", "Void Mote",
-        "Walker Brain",
+        "Forbidden Exosuit/Multi-Tool Module", "Freighter Upgrade Module",
+        "Memory Fragment", "Multi-Tool Expansion Slot",
+        "Multi-Tool Upgrade Module", "Psionic Egg", "Spawning Sac",
+        "Starship Upgrade Module",
+        "Storage Augmentation (Expansão de Nave)",
+        "Suspicious Module (Classe X)",
     ]),
-    (6, "Advanced Industry (Alloys)", [
-        "Arcanium", "Chromatic Metal", "Cobalt", "Condensed Carbon",
+    (6, "Ammunition, Scrap & Combat", [
+        "Sodium Nitrate", "Unstable Plasma", "Silver", "Star Bulb",
+        "Quad Servo", "Poly Fibre", "Runaway Mould", "Sac Venom",
+        "Salvaged Fleet Unit", "Salvaged Glass", "Storm Crystal",
+        "Tainted Metal", "Void Mote", "Walker Brain",
+    ]),
+    (7, "Advanced Industry (Alloys)", [
+        "Aronium", "Chromatic Metal", "Cobalt", "Condensed Carbon",
         "Cytophosphate", "Di-hydrogen", "Faecium", "Ferrite Dust",
         "Magnetised Ferrite", "Marrow Bulb", "Oxygen", "Pure Ferrite",
         "Rusted Metal", "Silicate Powder", "Sodium",
-        "Starship Shield Battery", "Solanium", "Vy'keen Effigy", "Pugneum",
+        "Starship Shield Battery", "Pyrite", "Solar Vine", "Pugneum",
         "Nitrogen Salt", "Uranium", "Quantum Processor", "Stasis Device",
-        "Salvaged Frigate Module", "Salvaged Scrap", "Suspicious Packet",
-        "Viscous Fluids", "Vortex Cube",
+        "Salvaged Frigate Module", "Salvaged Scrap",
+        "Suspicious Packet (Goods/Tech/Arms)", "Viscous Fluids",
+        "Vortex Cube",
     ]),
-    (7, "Upgrades & Expansions", [
-        "Cargo Bulkhead", "Carbon Nanotubes", "Creature Pellets",
-        "Di-hydrogen Jelly", "Hermetic Seal", "Ion Battery",
-        "Life Support Gel", "Magnetic Resonator", "Metal Plating",
-        "Microprocessor", "Projectile Ammunition", "Quantum Computer",
-        "Repair Kit", "Solar Mirror", "Starship Launch Fuel", "Platinum",
-        "Carbon Antimatter Housing",
+    (8, "Upgrades & Expansions", [
+        "Cargo Bulkhead (Expansão de Cargueiro)", "Carbon Nanotubes",
+        "Creature Pellets", "Di-hydrogen Jelly", "Hermetic Seal",
+        "Ion Battery", "Life Support Gel", "Magnetic Resonator",
+        "Metal Plating", "Microprocessor", "Projectile Ammunition",
+        "Quantum Computer", "Repair Kit", "Solar Mirror",
+        "Starship Launch Fuel", "Platinum",
     ]),
-    (8, "Overflow & General Stock", []),
-    (9, "Special & Temporary", []),
+    (9, "Special & Temporary", [
+        "Carbon", "Antimatter Housing",
+    ]),
 ]
 
 
 def _normalize_item(it) -> dict:
-    """Accept legacy string or new object; return dict {name, tags}."""
     if isinstance(it, str):
         return {"name": it, "tags": []}
     if isinstance(it, dict):
@@ -160,19 +194,29 @@ def _normalize_item(it) -> dict:
     return {"name": str(it), "tags": []}
 
 
+def _build_seed_docs() -> list:
+    return [
+        {"number": n, "name": name,
+         "items": [{"name": it, "tags": []} for it in items]}
+        for n, name, items in SEED_CONTAINERS
+    ]
+
+
 async def seed_and_migrate():
+    meta = await db.meta.find_one({"_id": "seed"})
+    current_version = (meta or {}).get("version", 0)
     count = await db.containers.count_documents({})
+
     if count == 0:
-        docs = []
-        for num, name, items in SEED_CONTAINERS:
-            docs.append({
-                "number": num,
-                "name": name,
-                "items": [{"name": n, "tags": []} for n in items],
-            })
-        await db.containers.insert_many(docs)
-        logging.info("Seeded %d containers", len(docs))
+        await db.containers.insert_many(_build_seed_docs())
+        await db.meta.update_one(
+            {"_id": "seed"},
+            {"$set": {"version": SEED_VERSION, "at": datetime.now(timezone.utc).isoformat()}},
+            upsert=True,
+        )
+        logging.info("Seeded fresh containers (v%d)", SEED_VERSION)
         return
+
     # Migrate legacy string items -> {name, tags}
     async for doc in db.containers.find({}):
         items = doc.get("items", [])
@@ -183,8 +227,25 @@ async def seed_and_migrate():
             )
             logging.info("Migrated container %s items", doc.get("number"))
 
+    if current_version < SEED_VERSION:
+        # Only ADD missing containers (preserve user's data on existing ones)
+        existing_numbers = set()
+        async for d in db.containers.find({}, {"number": 1}):
+            existing_numbers.add(d["number"])
+        for n, name, items in SEED_CONTAINERS:
+            if n not in existing_numbers:
+                await db.containers.insert_one({
+                    "number": n, "name": name,
+                    "items": [{"name": it, "tags": []} for it in items],
+                })
+        await db.meta.update_one(
+            {"_id": "seed"},
+            {"$set": {"version": SEED_VERSION, "at": datetime.now(timezone.utc).isoformat()}},
+            upsert=True,
+        )
+        logging.info("Seed metadata bumped to v%d (existing data preserved)", SEED_VERSION)
 
-# ---------- Helpers ----------
+
 async def _get_container(number: int) -> dict:
     doc = await db.containers.find_one({"number": number}, {"_id": 0})
     if not doc:
@@ -208,7 +269,6 @@ def _encode_share(container: dict) -> str:
 
 def _decode_share(data: str) -> dict:
     s = data.strip()
-    # allow prefix "nms1:"
     if s.startswith("nms1:"):
         s = s[len("nms1:"):]
     padded = s + "=" * (-len(s) % 4)
@@ -230,7 +290,7 @@ def _decode_share(data: str) -> dict:
 # ---------- Routes ----------
 @api_router.get("/")
 async def root():
-    return {"message": "NMS Storage Tracker API v2"}
+    return {"message": "NMS Storage Tracker API v3"}
 
 
 @api_router.get("/containers", response_model=List[Container])
@@ -259,10 +319,8 @@ async def update_container(number: int, payload: ContainerUpdate):
     if not update:
         raise HTTPException(status_code=400, detail="No fields to update")
     result = await db.containers.find_one_and_update(
-        {"number": number},
-        {"$set": update},
-        return_document=True,
-        projection={"_id": 0},
+        {"number": number}, {"$set": update},
+        return_document=True, projection={"_id": 0},
     )
     if not result:
         raise HTTPException(status_code=404, detail="Container not found")
@@ -280,8 +338,7 @@ async def add_item(number: int, payload: AddItemPayload):
     if name.lower() not in existing_names:
         new_item = {"name": name, "tags": list(payload.tags or [])}
         await db.containers.update_one(
-            {"number": number},
-            {"$push": {"items": new_item}},
+            {"number": number}, {"$push": {"items": new_item}},
         )
     doc = await _get_container(number)
     return Container(**doc)
@@ -302,19 +359,15 @@ async def update_item(number: int, payload: UpdateItemPayload):
             break
     if not found:
         raise HTTPException(status_code=404, detail="Item not found")
-    await db.containers.update_one(
-        {"number": number}, {"$set": {"items": items}}
-    )
+    await db.containers.update_one({"number": number}, {"$set": {"items": items}})
     doc = await _get_container(number)
     return Container(**doc)
 
 
 @api_router.delete("/containers/{number}/items", response_model=Container)
 async def remove_item(number: int, payload: RemoveItemPayload):
-    target = payload.item
     await db.containers.update_one(
-        {"number": number},
-        {"$pull": {"items": {"name": target}}},
+        {"number": number}, {"$pull": {"items": {"name": payload.item}}},
     )
     doc = await _get_container(number)
     return Container(**doc)
@@ -336,16 +389,13 @@ async def search_items(q: str = ""):
                 q_lower in t.lower() for t in it["tags"]
             ):
                 hits.append(SearchHit(
-                    item=it["name"],
-                    tags=it["tags"],
-                    container_number=d["number"],
-                    container_name=d["name"],
+                    item=it["name"], tags=it["tags"],
+                    container_number=d["number"], container_name=d["name"],
                 ))
     hits.sort(key=lambda h: (0 if h.item.lower().startswith(q_lower) else 1, h.item.lower()))
     return hits
 
 
-# --- Export / Import ---
 @api_router.get("/export")
 async def export_all():
     cursor = db.containers.find({}, {"_id": 0}).sort("number", 1)
@@ -357,16 +407,12 @@ async def export_all():
 
 @api_router.post("/import", response_model=List[Container])
 async def import_all(payload: ImportPayload):
-    """Replace containers with provided list (upsert by number)."""
     for c in payload.containers:
         doc = {
-            "number": c.number,
-            "name": c.name,
+            "number": c.number, "name": c.name,
             "items": [{"name": i.name, "tags": list(i.tags or [])} for i in c.items],
         }
-        await db.containers.update_one(
-            {"number": c.number}, {"$set": doc}, upsert=True
-        )
+        await db.containers.update_one({"number": c.number}, {"$set": doc}, upsert=True)
     cursor = db.containers.find({}, {"_id": 0}).sort("number", 1)
     docs = await cursor.to_list(length=100)
     for d in docs:
@@ -374,7 +420,6 @@ async def import_all(payload: ImportPayload):
     return [Container(**d) for d in docs]
 
 
-# --- Share (QR / link) ---
 @api_router.get("/share/{number}")
 async def share_encode(number: int):
     doc = await _get_container(number)
@@ -399,11 +444,82 @@ async def share_import(payload: ShareImportPayload):
                 target["items"].append(it)
                 existing.add(it["name"].lower())
     await db.containers.update_one(
-        {"number": payload.target_number},
-        {"$set": {"items": target["items"]}},
+        {"number": payload.target_number}, {"$set": {"items": target["items"]}},
     )
     doc = await _get_container(payload.target_number)
     return Container(**doc)
+
+
+# --- Admin: force reseed with V3 (owner-code protected) ---
+@api_router.post("/admin/reseed")
+async def admin_reseed(payload: OwnerReseedPayload):
+    if payload.code != OWNER_UNLOCK_CODE:
+        raise HTTPException(status_code=403, detail="Invalid owner code")
+    await db.containers.delete_many({})
+    await db.containers.insert_many(_build_seed_docs())
+    await db.meta.update_one(
+        {"_id": "seed"},
+        {"$set": {"version": SEED_VERSION, "at": datetime.now(timezone.utc).isoformat()}},
+        upsert=True,
+    )
+    return {"ok": True, "version": SEED_VERSION, "containers": len(SEED_CONTAINERS)}
+
+
+# --- Entitlements ---
+@api_router.get("/entitlements/status/{device_id}", response_model=EntitlementStatus)
+async def entitlement_status(device_id: str):
+    doc = await db.entitlements.find_one({"device_id": device_id}, {"_id": 0})
+    if not doc or not doc.get("active"):
+        return EntitlementStatus(device_id=device_id, premium=False)
+    return EntitlementStatus(
+        device_id=device_id, premium=True,
+        kind=doc.get("kind"), since=doc.get("since"),
+    )
+
+
+@api_router.post("/entitlements/owner-unlock", response_model=EntitlementStatus)
+async def owner_unlock(payload: OwnerUnlockPayload):
+    if payload.code != OWNER_UNLOCK_CODE:
+        raise HTTPException(status_code=403, detail="Invalid unlock code")
+    now = datetime.now(timezone.utc).isoformat()
+    await db.entitlements.update_one(
+        {"device_id": payload.device_id},
+        {"$set": {
+            "device_id": payload.device_id, "active": True,
+            "kind": "owner", "since": now,
+            "product_id": "owner_unlock",
+        }},
+        upsert=True,
+    )
+    return EntitlementStatus(device_id=payload.device_id, premium=True, kind="owner", since=now)
+
+
+@api_router.post("/entitlements/claim", response_model=EntitlementStatus)
+async def entitlement_claim(payload: PurchaseClaimPayload):
+    # NOTE: In production, verify purchase_token with Google Play Developer API
+    # before granting access. For now we accept the client claim.
+    now = datetime.now(timezone.utc).isoformat()
+    await db.entitlements.update_one(
+        {"device_id": payload.device_id},
+        {"$set": {
+            "device_id": payload.device_id, "active": True,
+            "kind": payload.kind, "since": now,
+            "product_id": payload.product_id,
+            "purchase_token": payload.purchase_token,
+        }},
+        upsert=True,
+    )
+    return EntitlementStatus(device_id=payload.device_id, premium=True, kind=payload.kind, since=now)
+
+
+@api_router.delete("/entitlements/{device_id}")
+async def entitlement_revoke(device_id: str, code: str = ""):
+    if code != OWNER_UNLOCK_CODE:
+        raise HTTPException(status_code=403, detail="Invalid owner code")
+    await db.entitlements.update_one(
+        {"device_id": device_id}, {"$set": {"active": False}},
+    )
+    return {"ok": True}
 
 
 app.include_router(api_router)

@@ -20,6 +20,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { API, COLORS, Container, SearchHit } from "@/src/theme";
+import AdBanner from "@/src/components/AdBanner";
 
 const NEBULA =
   "https://images.unsplash.com/photo-1707588884167-c482104c6e4b?crop=entropy&cs=srgb&fm=jpg&q=85&w=1200";
@@ -284,6 +285,8 @@ export default function HomeScreen() {
           />
         )}
       </SafeAreaView>
+
+      <AdBanner />
 
       {/* Rename modal */}
       <Modal

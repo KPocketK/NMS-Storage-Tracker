@@ -16,9 +16,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import { API, COLORS } from "@/src/theme";
+import { useEntitlements } from "@/src/lib/entitlements";
 
 export default function SettingsScreen() {
   const router = useRouter();
+  const { premium, kind } = useEntitlements();
   const [exportData, setExportData] = useState<string>("");
   const [exportLoading, setExportLoading] = useState(false);
 
@@ -122,6 +124,32 @@ export default function SettingsScreen() {
 
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
           <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+            {/* Premium row */}
+            <Pressable
+              testID="premium-row"
+              onPress={() => router.push("/paywall")}
+              style={({ pressed }) => [styles.premiumRow, pressed && { opacity: 0.85 }]}
+            >
+              <View style={styles.premiumIcon}>
+                <Ionicons
+                  name={premium ? "checkmark-circle" : "sparkles-outline"}
+                  size={22}
+                  color={premium ? COLORS.cyan : COLORS.brand}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.premiumTitle}>
+                  {premium ? "Premium ativo" : "Remover anúncios"}
+                </Text>
+                <Text style={styles.premiumSub}>
+                  {premium
+                    ? `Sem anúncios · ${kind || "premium"}`
+                    : "€0,99/mês ou €4,99 vitalício"}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={COLORS.onSurface2} />
+            </Pressable>
+
             {/* Import shared container */}
             <View style={styles.section} testID="section-share-import">
               <View style={styles.sectionHead}>
@@ -245,6 +273,20 @@ const styles = StyleSheet.create({
   headerLabel: { color: COLORS.brand, fontSize: 10, letterSpacing: 2, fontWeight: "700" },
   headerTitle: { color: COLORS.onSurface, fontSize: 20, fontWeight: "800", letterSpacing: 0.3, marginTop: 2 },
   scroll: { padding: 16, paddingBottom: 60, gap: 16 },
+  premiumRow: {
+    flexDirection: "row", alignItems: "center", gap: 12,
+    padding: 16,
+    backgroundColor: COLORS.surface2,
+    borderWidth: 1, borderColor: COLORS.brand,
+    borderRadius: 12,
+  },
+  premiumIcon: {
+    width: 40, height: 40, borderRadius: 10,
+    alignItems: "center", justifyContent: "center",
+    backgroundColor: "rgba(255,140,0,0.08)",
+  },
+  premiumTitle: { color: COLORS.onSurface, fontSize: 15, fontWeight: "800", letterSpacing: 0.3 },
+  premiumSub: { color: COLORS.onSurface2, fontSize: 12, marginTop: 2 },
   section: {
     backgroundColor: COLORS.surface2,
     borderWidth: 1, borderColor: COLORS.border,

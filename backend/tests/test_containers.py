@@ -37,11 +37,11 @@ def test_migration_items_objects_c0(s):
     assert d['items'][0]['tags'] == []
 
 
-def test_get_container_6(s):
-    r = s.get(f"{API}/containers/6", timeout=30)
+def test_get_container_7(s):
+    r = s.get(f"{API}/containers/7", timeout=30)
     assert r.status_code == 200
     d = r.json()
-    assert d['number'] == 6
+    assert d['number'] == 7
     assert 'Chromatic Metal' in _names(d['items'])
 
 
@@ -55,7 +55,7 @@ def test_search_by_name(s):
     r = s.get(f"{API}/search", params={'q': 'chromatic'}, timeout=30)
     assert r.status_code == 200
     hits = r.json()
-    assert any(h['item'] == 'Chromatic Metal' and h['container_number'] == 6 for h in hits)
+    assert any(h['item'] == 'Chromatic Metal' and h['container_number'] == 7 for h in hits)
     for h in hits:
         assert 'tags' in h and isinstance(h['tags'], list)
 
